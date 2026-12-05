@@ -207,10 +207,10 @@ export default {
     color: '#000000',
     halo: '#FFFFFF',
     haloWidth: 2,
-    // Size stops are at zoom 6, 9 and 13. Capital in upper case. City 11-18, town 12-18.
-    // Narrow bold as on the topographic map (ZTM10).
-    city: { size: [11, 14, 18], font: 'narrowBold', color: '#000000', uppercase: 'capital' },
-    town: { size: [12, 13, 18], font: 'narrowBold', color: '#000000' },
+    // Size stops are at zoom 6, 9 and 13. Cities and towns as on the topographic map (ZTM10 "město"):
+    // narrow bold, upper case, the same sizes.
+    city: { size: [13, 16, 23], font: 'narrowBold', color: '#000000', uppercase: 'all' },
+    town: { size: [10, 12, 18], font: 'narrowBold', color: '#000000', uppercase: true },
     // Size stops are at zoom 11 and 15.
     village: { size: [11, 17], font: 'sans', color: '#666666' },
     suburb: { size: 13, font: 'sans', color: '#666666' },
