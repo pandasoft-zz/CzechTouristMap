@@ -205,8 +205,9 @@ export default {
     // Same font family as the topographic map (TopoSans, Liberation Sans), with the weights and styles
     // of the tourist map. The first style used Noto Sans (fonts regular, bold, italic in theme.mjs).
     color: '#000000',
-    halo: '#FFFFFF',
-    haloWidth: 2,
+    // Thinner, slightly transparent halo, as on the topographic map (was white, 2 px).
+    halo: 'rgba(255, 255, 255, 0.9)',
+    haloWidth: 1.5,
     // Size stops are at zoom 6, 9 and 13. Cities and towns as on the topographic map (ZTM10 "město"):
     // narrow bold, upper case, the same sizes.
     city: { size: [13, 16, 23], font: 'narrowBold', color: '#000000', uppercase: 'all' },
