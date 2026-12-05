@@ -102,7 +102,10 @@ export default {
     // Ratios of the manual's base widths (motorway 2.8, primary 3.0, secondary 2.8,
     // tertiary 2.5, residential 2.0, unclassified 2.5, service 2.2).
     widthFactor: {
-      motorway: 0.75, trunk: 0.8, primary: 0.95, minor: 1.2, service: 1.9,
+      motorway: 0.75, trunk: 0.8, primary: 0.95, minor: 1.2,
+      // Service roads about half as wide as streets (manual: 2.2, a bit wider than a street), so
+      // yards, premises and parking roads do not look like streets without a name. No source.
+      service: 1.1,
       // Pedestrian streets wide, so they read as one surface with the squares (no source).
       pedestrian: 1.8,
     },
