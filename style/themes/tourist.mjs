@@ -181,7 +181,7 @@ export default {
 
   // Cliffs and steep banks: a line with ticks on the lower side, like the ZTM10 "terénní stupeň".
   // Rock symbol and name, as on mapy.cz. Colours: no source.
-  rock: { color: '#7A5A3A', label: '#5A3A20', font: 'italic' },
+  rock: { color: '#7A5A3A', label: '#5A3A20', font: 'sansItalic' },
 
   // Colours: no source. Cliffs are darker, so rock walls stand out from field edges and embankments.
   cliff: {
@@ -198,27 +198,30 @@ export default {
     indexWidth: 0.9,
     opacity: 0.85,
     // Halo in a light land colour, so the contour line does not cross the number. No source.
-    label: { color: '#906010', font: 'italic', halo: 'rgba(250, 250, 215, 0.8)', haloWidth: 1.6 },
+    label: { color: '#906010', font: 'sansItalic', halo: 'rgba(250, 250, 215, 0.8)', haloWidth: 1.6 },
   },
 
   labels: {
+    // Same font family as the topographic map (TopoSans, Liberation Sans), with the weights and styles
+    // of the tourist map. The first style used Noto Sans (fonts regular, bold, italic in theme.mjs).
     color: '#000000',
     halo: '#FFFFFF',
     haloWidth: 2,
     // Size stops are at zoom 6, 9 and 13. Capital in upper case. City 11-18, town 12-18.
-    city: { size: [11, 14, 18], font: 'bold', color: '#000000', uppercase: 'capital' },
-    town: { size: [12, 13, 18], font: 'bold', color: '#000000' },
+    city: { size: [11, 14, 18], font: 'sansBold', color: '#000000', uppercase: 'capital' },
+    town: { size: [12, 13, 18], font: 'sansBold', color: '#000000' },
     // Size stops are at zoom 11 and 15.
-    village: { size: [11, 17], font: 'regular', color: '#666666' },
-    suburb: { size: 13, font: 'regular', color: '#666666' },
-    hamlet: { size: 11, font: 'regular', color: '#666666' },
-    locality: { size: 12, font: 'italic', color: '#666666' },
+    village: { size: [11, 17], font: 'sans', color: '#666666' },
+    suburb: { size: 13, font: 'sans', color: '#666666' },
+    hamlet: { size: 11, font: 'sans', color: '#666666' },
+    locality: { size: 12, font: 'sansItalic', color: '#666666' },
     // Italic is kept from the first style (manual: bold), so peaks are less dominant.
-    peak: { color: '#693600', font: 'italic', uppercase: false, eleColor: '#693600' },
-    water: { color: '#1B5FA8', font: 'italic' },
+    peak: { color: '#693600', font: 'sansItalic', uppercase: false, eleColor: '#693600' },
+    water: { color: '#1B5FA8', font: 'sansItalic' },
     // Names of national parks and CHKO along the boundary, in the boundary colour. No source.
-    protected: { font: 'italic' },
-    roadName: { color: '#000000', font: 'bold' },
+    protected: { font: 'sansItalic' },
+    roadName: { color: '#000000', font: 'sansBold' },
+    refFont: 'sansBold',
     // Road numbers in shields: text colour and shield colour.
     // Motorway shields follow the green motorway colour. II. and III. class shields use the road colour
     // (manual: green #008700), so they do not look like motorway shields.
