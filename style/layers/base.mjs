@@ -15,6 +15,15 @@ const ROAD_WIDTH = {
   14: { motorway: 6, trunk: 5.5, primary: 5, secondary: 4.5, tertiary: 4, minor: 3, pedestrian: 2.5, service: 1.8 },
   17: { motorway: 18, trunk: 16, primary: 15, secondary: 13, tertiary: 12, minor: 10, pedestrian: 8, service: 6 },
 };
+// From zoom 17 roads keep about their real width in metres: the width doubles with each zoom level,
+// as on mapy.cz. At zoom 17 a minor street is about 9 m wide.
+for (const zoom of [18, 19, 20]) {
+  ROAD_WIDTH[zoom] = Object.fromEntries(Object.entries(ROAD_WIDTH[17]).map(([k, w]) => [k, w * 2 ** (zoom - 17)]));
+}
+
+// Width stops above zoom 17 for ways with a real width: the zoom 17 width doubles per zoom level.
+// f maps a width to the value for the stop (for example a data expression).
+const grow = (w17, f = (w) => w) => [18, f(w17 * 2), 19, f(w17 * 4), 20, f(w17 * 8)];
 
 function roadWidth(t, extra = 0, scale = 1) {
   const factor = t.road.widthFactor;
@@ -29,7 +38,6 @@ function roadWidth(t, extra = 0, scale = 1) {
 
 // Small helpers for "value by kind" inside zoom interpolations.
 const river = (big, small) => ['match', ['get', 'kind'], 'river', big, small];
-const steps = (value, other) => ['match', ['get', 'kind'], 'steps', value, other];
 
 const PAVED = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'pedestrian', 'service'];
 
@@ -42,6 +50,11 @@ function protectedValue(t, key, literal = false) {
   const values = Object.fromEntries(kinds.map(([kind, p]) => [kind, wrap(p[key] ?? 0)]));
   return matchKind(values, wrap(t.protected.landscape[key] ?? 0));
 }
+
+// Zebra dash pattern by zoom (stripe and gap in line widths), in half zoom steps.
+const crossingDash = ['step', ['zoom'], ['literal', [0.5, 0.5]],
+  ...[[17.5, 0.4], [18, 0.3], [18.5, 0.24], [19, 0.2], [19.5, 0.17], [20, 0.15]]
+    .flatMap(([zoom, d]) => [zoom, ['literal', [d, d]]])];
 
 function roadLayers(t, structure) {
   const filterStructure = structure === 'surface'
@@ -56,7 +69,10 @@ function roadLayers(t, structure) {
   // Bridges get their own thin outline instead of the road casing. Butt caps keep it off the road
   // that continues past the bridge ends.
   const casingExtra = isBridge ? t.road.bridge.width : t.road.casingExtra;
-  const { track, path, cycleway } = t.road;
+  const { track, path, pavedPath, cycleway, crossing } = t.road;
+  const isPavedPath = ['all', filterStructure, ['any', ['==', ['get', 'kind'], 'steps'],
+    ['all', ['in', ['get', 'kind'], ['literal', ['path', 'cycleway']]], ['has', 'paved']]]];
+  const cyclewayWide = (w) => ['*', w, ['match', ['get', 'kind'], 'cycleway', 1.4, 1]];
 
   const layers = [
     {
@@ -88,7 +104,7 @@ function roadLayers(t, structure) {
         paint: {
           'line-color': color,
           // no source
-          'line-width': linear(14, 3 + extra, 17, 6 + extra),
+          'line-width': width(14, 3 + extra, 17, 6 + extra, ...grow(6, (w) => w + extra)),
           'line-opacity': name === 'casing' ? t.road.bridge.opacity : 1,
         },
         metadata: group,
@@ -108,19 +124,56 @@ function roadLayers(t, structure) {
       },
       metadata: group,
     },
+    // Paved paths and cycleways (paved=1, z14+) and steps: white with an edge, like a small street.
+    // Paved cycleways are wider and have the cycleway colour as the edge, so they stay visible
+    // under the cycling routes. Widths: no source.
+    ...[
+      ['casing', matchKind({ cycleway: cycleway.color }, pavedPath.casing), 1.2, 2.4, 5.2],
+      ['fill', pavedPath.fill, 0.3, 1.2, 3.4],
+    ].map(([name, color, w14, w15, w17]) => ({
+      id: id(`paved-path-${name}`),
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'roads',
+      filter: isPavedPath,
+      minzoom: 14,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': color,
+        'line-width': width(14, cyclewayWide(w14), 15, cyclewayWide(w15), 17, cyclewayWide(w17),
+          ...grow(w17, cyclewayWide)),
+        'line-opacity': isTunnel ? 0.5 : 1,
+      },
+      metadata: group,
+    })),
+    {
+      // Cross bars of steps over the white fill, like a ladder. Dash lengths are in line widths.
+      id: id('steps'),
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'roads',
+      filter: ['all', filterStructure, ['==', ['get', 'kind'], 'steps']],
+      minzoom: 14,
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': t.road.steps.color,
+        'line-width': width(14, 0.3, 15, 1.2, 17, 3.4, ...grow(3.4)),
+        'line-dasharray': [0.35, 0.45],
+        'line-opacity': isTunnel ? 0.5 : 1,
+      },
+      metadata: group,
+    },
     {
       id: id('path'),
       type: 'line',
       source: SOURCE,
       'source-layer': 'roads',
-      filter: ['all', filterStructure, ['in', ['get', 'kind'], ['literal', ['path', 'cycleway', 'steps']]]],
+      filter: ['all', filterStructure, ['in', ['get', 'kind'], ['literal', ['path', 'cycleway']]],
+        ['!', ['has', 'paved']]],
       paint: {
-        'line-color': matchKind({ steps: t.road.steps.color, cycleway: cycleway.color }, path.color),
-        'line-width': width(13, 0.6, 15, steps(3, 1), 17, steps(5, 1.6)),
-        'line-dasharray': ['match', ['get', 'kind'],
-          'steps', ['literal', [0.4, 0.4]],
-          'cycleway', ['literal', cycleway.dash],
-          ['literal', path.dash]],
+        'line-color': matchKind({ cycleway: cycleway.color }, path.color),
+        'line-width': width(13, 0.6, 15, 1, 17, 1.6),
+        'line-dasharray': ['match', ['get', 'kind'], 'cycleway', ['literal', cycleway.dash], ['literal', path.dash]],
         'line-opacity': isTunnel ? 0.5 : 1,
       },
       metadata: group,
@@ -156,6 +209,27 @@ function roadLayers(t, structure) {
       },
       metadata: group,
     },
+    // Marked pedestrian crossings: a grey band with white dashes. The dashes run along the crossing,
+    // so the stripes lie along the road, as on a zebra crossing. Dash lengths are in line widths and
+    // the width doubles per zoom level, so the dashes get shorter with the zoom: the stripes stay
+    // about 2.5-6 px wide and a crossing keeps a similar number of stripes (no source).
+    ...(isTunnel ? [] : [['', crossing.color, null], ['-stripes', crossing.stripes, crossingDash]]
+      .map(([suffix, color, dash]) => ({
+        id: id(`crossing${suffix}`),
+        type: 'line',
+        source: SOURCE,
+        'source-layer': 'roads',
+        filter: ['all', filterStructure, ['==', ['get', 'kind'], 'crossing']],
+        minzoom: crossing.minzoom,
+        layout: { 'line-cap': 'butt' },
+        paint: {
+          'line-color': color,
+          // no source
+          'line-width': width(16, 4, 17, 5, ...grow(5)),
+          ...(dash ? { 'line-dasharray': dash } : {}),
+        },
+        metadata: group,
+      }))),
   ];
 
   if (t.road.centreLine) {

@@ -111,8 +111,14 @@ export default {
     // disappear among them. Darker brown: no source. Dash patterns: no source.
     track: { color: '#4A2C0C', dashGraded: [1, 0], dash: [5, 2] },
     path: { color: '#4A2C0C', dash: [3, 2] },
+    // Paved paths: white with a grey edge, like a small street, as on mapy.cz, so they are easy to
+    // find in towns and parks. Paved cycleways have the cycleway colour as the edge. No source.
+    pavedPath: { fill: '#FFFFFF', casing: '#9A9A9A' },
     cycleway: { color: '#0040A0', dash: [3, 2] },
-    steps: { color: '#A02030' },
+    // Steps: a paved path with cross bars, like a ladder. No source.
+    steps: { color: '#606060' },
+    // Marked pedestrian crossings: white stripes on a grey band across the road. No source.
+    crossing: { color: '#8A8A8A', stripes: '#FFFFFF', minzoom: 17 },
     // Crosses over ways without access on foot, as on mapy.cz. Colour: no source.
     noAccess: { color: '#E0405A', minzoom: 14 },
   },

@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
 
@@ -82,6 +83,11 @@ public class BaseProfile implements Profile {
 
     /** Road kind and min zoom. */
     private record RoadClass(String kind, int minZoom, int rank) {}
+
+    /** OSM surface values of paved paths (attribute paved=1 on path, cycleway, steps). */
+    private static final Set<String> PAVED_SURFACES = Set.of(
+        "paved", "asphalt", "concrete", "concrete:plates", "concrete:lanes", "paving_stones",
+        "paving_stones:lanes", "sett", "cobblestone", "unhewn_cobblestone", "bricks", "metal", "chipseal");
 
     private static final Map<String, RoadClass> ROADS = Map.ofEntries(
         Map.entry("motorway", new RoadClass("motorway", 5, 9)),
@@ -341,20 +347,26 @@ public class BaseProfile implements Profile {
         if (road == null) {
             return;
         }
-        // Skip details that only add size: sidewalks, crossings, parking aisles, driveways.
-        // Private service roads and pedestrian areas are skipped too. Tracks and paths without
-        // access on foot are kept with access=no, so walkers see where they must not go.
+        // Skip details that only add size: sidewalks, parking aisles, driveways. Private service roads
+        // and pedestrian areas are skipped too. Tracks and paths without access on foot are kept with
+        // access=no, so walkers see where they must not go.
         boolean noFoot = noFootAccess(sf);
-        if (sf.hasTag("footway", "sidewalk", "crossing") || sf.hasTag("service", "parking_aisle", "driveway")
+        if (sf.hasTag("footway", "sidewalk") || sf.hasTag("service", "parking_aisle", "driveway")
             || sf.hasTag("area", "yes") || noFoot && road.rank == 3) {
             return;
         }
-        int minZoom = road.minZoom;
+        // Marked pedestrian crossings are their own kind; unmarked ones are skipped.
+        boolean crossing = sf.hasTag("footway", "crossing");
+        if (crossing && (sf.hasTag("crossing", "unmarked", "no") || sf.hasTag("crossing:markings", "no"))) {
+            return;
+        }
+        String kind = crossing ? "crossing" : road.kind;
+        int minZoom = crossing ? 14 : road.minZoom;
         if (road.kind.equals("track") && sf.hasTag("tracktype", "grade1", "grade2")) {
             minZoom = 12;
         }
         var feature = features.line("roads")
-            .setAttr("kind", road.kind)
+            .setAttr("kind", kind)
             .setMinZoom(minZoom)
             .setSortKey(layer(sf) * 10 + road.rank)
             .setMinPixelSize(0);
@@ -367,6 +379,10 @@ public class BaseProfile implements Profile {
                 feature.setAttrWithMinzoom("grade", Parse.parseIntOrNull(grade.substring(5)), 13);
             }
         }
+        String surface = sf.getString("surface");
+        if (road.rank == 1 && !crossing && surface != null && PAVED_SURFACES.contains(surface)) {
+            feature.setAttrWithMinzoom("paved", 1, 14);
+        }
         if (noFoot && road.rank < 3) {
             feature.setAttrWithMinzoom("access", "no", 13);
         }
@@ -375,7 +391,8 @@ public class BaseProfile implements Profile {
             feature.setAttrWithMinzoom("ref", sf.getString("ref"), 10);
         }
         if (road.rank >= 3) {
-            feature.setAttrWithMinzoom("name", sf.getString("name"), road.rank >= 5 ? 13 : 15);
+            // The tiles end at zoom 14, so names of minor streets must start there at the latest.
+            feature.setAttrWithMinzoom("name", sf.getString("name"), road.rank >= 5 ? 13 : 14);
         }
     }
 
