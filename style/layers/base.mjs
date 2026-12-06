@@ -294,7 +294,8 @@ function roadLayers(t, structure) {
       filter: ['all', filterStructure, kindIs('tram')],
       paint: {
         'line-color': t.rail.tram,
-        'line-width': width(13, 0.5, 17, 1.2),
+        // Stronger at large zoom, so trams stay visible on the wide white streets (no source).
+        'line-width': width(13, 0.5, 15, 0.9, 17, 1.6, 19, 2.2),
         'line-opacity': isTunnel ? 0.35 : 0.9,
       },
       metadata: group,
@@ -308,7 +309,7 @@ function roadLayers(t, structure) {
       minzoom: 15,
       paint: {
         'line-color': t.rail.tram,
-        'line-width': width(15, 3, 17, 5),
+        'line-width': width(15, 3, 17, 6, 19, 8),
         'line-dasharray': [0.15, 4],
         'line-opacity': isTunnel ? 0 : 0.8,
       },

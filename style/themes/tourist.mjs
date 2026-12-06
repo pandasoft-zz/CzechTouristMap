@@ -127,7 +127,7 @@ export default {
   },
 
   // Tram and service track values: no source.
-  rail: { color: '#505050', ties: '#F8FCF8', tram: '#606060', serviceOpacity: 0.55 },
+  rail: { color: '#505050', ties: '#F8FCF8', tram: '#454545', serviceOpacity: 0.55 },
 
   // Kept from the first style: no minimum zoom, so main routes show from zoom 9 (manual: 11).
   hiking: {

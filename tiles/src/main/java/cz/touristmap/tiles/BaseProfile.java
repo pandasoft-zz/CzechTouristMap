@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.operation.overlayng.OverlayNG;
+import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 
 /**
  * Base map without POIs: land cover, water, roads, railways, buildings, boundaries and labels.
@@ -305,14 +307,17 @@ public class BaseProfile implements Profile {
     }
 
     private void processLine(SourceFeature sf, FeatureCollector features) {
+        // A way can be both a road and a railway: tram tracks in a street or a shared tram and bus lane
+        // (highway=service + railway=tram). It is drawn as both.
         String highway = sf.getString("highway");
         if (highway != null) {
             processRoad(sf, features, highway);
-            return;
         }
         String railway = sf.getString("railway");
         if (railway != null) {
             processRail(sf, features, railway);
+        }
+        if (highway != null || railway != null) {
             return;
         }
         String waterway = sf.getString("waterway");
@@ -526,7 +531,10 @@ public class BaseProfile implements Profile {
     public List<VectorTile.Feature> postProcessLayerFeatures(String layer, int zoom, List<VectorTile.Feature> items)
         throws GeometryException {
         return switch (layer) {
-            case "rail" -> FeatureMerge.mergeLineStrings(mergeParallelTram(items, zoom), zoom < 13 ? 0.5 : 0, 0.25, 4);
+            // Parallel tram tracks are merged only below zoom 14. The zoom 14 tiles are shown up to zoom 20:
+            // there both tracks stay, connected as in OSM (merging leaves gaps at switches and junctions).
+            case "rail" -> FeatureMerge.mergeLineStrings(zoom < 14 ? mergeParallelTram(items, zoom) : items,
+                zoom < 13 ? 0.5 : 0, 0.25, 4);
             case "roads", "waterway", "boundaries" ->
                 FeatureMerge.mergeLineStrings(items, zoom < 13 ? 0.5 : 0, 0.25, 4);
             // Union only. mergeNearbyPolygons() would join close areas with bridges and make wedge artifacts.
@@ -567,12 +575,14 @@ public class BaseProfile implements Profile {
         Geometry covered = null;
         for (VectorTile.Feature tram : trams) {
             Geometry line = geometries.get(tram);
-            Geometry rest = covered == null ? line : line.difference(covered);
+            // OverlayNGRobust: the plain JTS overlay throws TopologyException on some track networks, and then
+            // the whole layer of the tile stays unprocessed.
+            Geometry rest = covered == null ? line : OverlayNGRobust.overlay(line, covered, OverlayNG.DIFFERENCE);
             List<Geometry> parts = new ArrayList<>();
             for (int i = 0; i < rest.getNumGeometries(); i++) {
                 Geometry part = rest.getGeometryN(i);
                 // Short pieces are the ends of a removed track next to the kept one.
-                if (part instanceof LineString && part.getLength() > 2 * distance) {
+                if (part instanceof LineString && !part.isEmpty() && part.getLength() > 2 * distance) {
                     parts.add(part);
                 }
             }
@@ -582,7 +592,7 @@ public class BaseProfile implements Profile {
             Geometry kept = line.getFactory().buildGeometry(parts);
             result.add(tram.copyWithNewGeometry(kept));
             Geometry area = kept.buffer(distance);
-            covered = covered == null ? area : covered.union(area);
+            covered = covered == null ? area : OverlayNGRobust.overlay(covered, area, OverlayNG.UNION);
         }
         return result;
     }

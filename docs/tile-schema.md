@@ -25,7 +25,7 @@ No POIs. Only land cover, water, transport, buildings, boundaries and names.
 | `water_labels` | point | `name` | by area |
 | `waterway` | line | `kind`: river, stream; `intermittent`, `tunnel` (1), `name` | river 8, stream 12, ditch 14 |
 | `roads` | line | `kind`: motorway, trunk, primary, secondary, tertiary, minor, pedestrian, service, track, path, cycleway, steps, crossing (marked pedestrian crossings, `footway=crossing`, z14+); `link`, `bridge`, `tunnel` (1); `grade` (track, 1–5); `access`: no (track, path, cycleway, steps without access on foot: `foot=no/private`, or `access=no/private` without `foot`; z13+); `paved` (1: path, cycleway, steps with a paved `surface`, z14+); `ref`; `name` | 5–14 by kind |
-| `rail` | line | `kind`: rail, narrow, tram; `service`, `bridge`, `tunnel` (1). Parallel tram tracks (≤ 10 m apart) are one line | 8–13 |
+| `rail` | line | `kind`: rail, narrow, tram; `service`, `bridge`, `tunnel` (1). Parallel tram tracks (≤ 10 m apart) are one line below z14; at z14 all tracks are kept. Ways that are both a road and a railway (tram in a street, `highway=service` + `railway=tram`) are in `roads` and `rail` | 8–13 |
 | `buildings` | polygon | – | 13 |
 | `cliffs` | line | `kind`: cliff (`natural=cliff`), bank (`natural=earth_bank`, `man_made=embankment`). The lower side is on the right of the line direction; lines are not merged, so the direction is kept | cliff 13, bank 14 |
 | `protected` | polygon | `kind`: national_park, landscape (CHKO), reserve (also natural monuments PP, NPP: `protect_class` 3), military (`landuse=military`, `military=training_area`/`danger_area`); `name` | 7; reserve 11; military 8 (training area), 12 |
