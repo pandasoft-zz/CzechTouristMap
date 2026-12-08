@@ -9,23 +9,9 @@ import com.onthegomap.planetiler.reader.SourceFeature;
 import com.onthegomap.planetiler.reader.osm.OsmElement;
 import com.onthegomap.planetiler.reader.osm.OsmRelationInfo;
 import com.onthegomap.planetiler.util.Parse;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.locationtech.jts.densify.Densifier;
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.Envelope;
-import org.locationtech.jts.geom.Geometry;
-import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.geom.LineSegment;
-import org.locationtech.jts.geom.LineString;
-import org.locationtech.jts.index.quadtree.Quadtree;
-import org.locationtech.jts.operation.linemerge.LineMerger;
-import org.locationtech.jts.simplify.DouglasPeuckerSimplifier;
 
 /**
  * Base map without POIs: land cover, water, roads, railways, buildings, boundaries and labels.
@@ -439,11 +425,11 @@ public class BaseProfile implements Profile {
             feature.setAttr("service", 1);
         }
         if (kind.equals("tram")) {
-            // Only for mergeParallelTram(), which removes it again.
+            // Only for TramMerge, which removes it again.
             try {
-                feature.setAttr(TRAM_LENGTH, sf.length());
+                feature.setAttr(TramMerge.LENGTH, sf.length());
             } catch (GeometryException e) {
-                feature.setAttr(TRAM_LENGTH, 0.0);
+                feature.setAttr(TramMerge.LENGTH, 0.0);
             }
         }
         setStructure(sf, feature, 12);
@@ -547,7 +533,7 @@ public class BaseProfile implements Profile {
         throws GeometryException {
         return switch (layer) {
             // Zoom 14 is shown up to zoom 20: less simplification there, so tram curves stay round.
-            case "rail" -> FeatureMerge.mergeLineStrings(mergeParallelTram(items, zoom), zoom < 13 ? 0.5 : 0,
+            case "rail" -> FeatureMerge.mergeLineStrings(TramMerge.merge(items, zoom), zoom < 13 ? 0.5 : 0,
                 zoom < 14 ? 0.25 : 1.0 / 16, 4);
             case "roads", "waterway", "boundaries" ->
                 FeatureMerge.mergeLineStrings(items, zoom < 13 ? 0.5 : 0, 0.25, 4);
@@ -560,241 +546,6 @@ public class BaseProfile implements Profile {
                 : FeatureMerge.mergeMultiPolygon(items);
             default -> items;
         };
-    }
-
-    /** Distance in metres up to which two parallel tram tracks count as one line. */
-    private static final double TRAM_TRACK_DISTANCE = 8;
-
-    /**
-     * Attribute with the length of the whole tram way. The order of the tracks must not depend on the tile:
-     * with lengths clipped to the tile, neighbouring tiles keep different tracks and the line jumps at the
-     * tile edge.
-     */
-    private static final String TRAM_LENGTH = "_length";
-
-    /** Largest angle between two tram tracks that still count as parallel. */
-    private static final double TRAM_PARALLEL_COS = Math.cos(Math.toRadians(25));
-
-    private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
-
-    /** Tram ways with the same attributes joined end to end; {@code longest} is the longest of the ways. */
-    private record TramLine(Map<String, Object> attrs, LineString line, VectorTile.Feature longest) {}
-
-    /** Longer ways first; ways of the same length by id, so the order is the same in all tiles. */
-    private static final Comparator<VectorTile.Feature> LONGEST_WAY_FIRST =
-        Comparator.comparingDouble((VectorTile.Feature f) -> -wayLength(f)).thenComparingLong(VectorTile.Feature::id);
-
-    /**
-     * Draw a double tram track as one line, as on mapy.cz. Ways are joined end to end first. Then, from the
-     * line with the longest way down, each line is snapped onto the lines already kept wherever it runs
-     * parallel to them within {@link #TRAM_TRACK_DISTANCE}; the snapped parts are dropped. The remaining parts
-     * start and end on the kept lines with a slanted transition, so switches and junction curves stay
-     * connected. Crossing tracks and curves are not parallel, so they stay. Geometries are in tile pixels
-     * (256 per tile).
-     */
-    static List<VectorTile.Feature> mergeParallelTram(List<VectorTile.Feature> items, int zoom)
-        throws GeometryException {
-        double metresPerPixel = 40_075_016.686 * Math.cos(Math.toRadians(49.8)) / (256.0 * (1 << zoom));
-        double distance = TRAM_TRACK_DISTANCE / metresPerPixel;
-        List<VectorTile.Feature> result = new ArrayList<>();
-        Map<Map<String, Object>, List<VectorTile.Feature>> groups = new LinkedHashMap<>();
-        for (VectorTile.Feature item : items) {
-            if ("tram".equals(item.tags().get("kind"))) {
-                Map<String, Object> attrs = new HashMap<>(item.tags());
-                attrs.remove(TRAM_LENGTH);
-                groups.computeIfAbsent(attrs, k -> new ArrayList<>()).add(item);
-            } else {
-                result.add(item);
-            }
-        }
-        List<TramLine> lines = new ArrayList<>();
-        for (var group : groups.entrySet()) {
-            lines.addAll(joinWays(group.getKey(), group.getValue()));
-        }
-        lines.sort(Comparator.comparing(TramLine::longest, LONGEST_WAY_FIRST));
-        // Segments of the kept lines. A quadtree, because segments are added after queries.
-        Quadtree kept = new Quadtree();
-        // Snapped position of each snapped vertex, to connect loose ends of other lines.
-        Map<Coordinate, Coordinate> snappedAt = new HashMap<>();
-        List<List<LineString>> partsOfLines = new ArrayList<>();
-        for (TramLine line : lines) {
-            // Dense vertices, so the snapping follows the kept line.
-            Geometry dense = Densifier.densify(line.line(), distance / 2);
-            List<LineString> parts = new ArrayList<>();
-            if (dense instanceof LineString ls && ls.getNumPoints() >= 2) {
-                snapToKept(ls.getCoordinates(), kept, distance, parts, snappedAt);
-            }
-            for (LineString part : parts) {
-                Coordinate[] cs = part.getCoordinates();
-                for (int i = 1; i < cs.length; i++) {
-                    kept.insert(new Envelope(cs[i - 1], cs[i]), new LineSegment(cs[i - 1], cs[i]));
-                }
-            }
-            partsOfLines.add(parts);
-        }
-        for (int i = 0; i < lines.size(); i++) {
-            List<LineString> parts = partsOfLines.get(i);
-            if (parts.isEmpty()) {
-                continue;
-            }
-            parts.replaceAll(part -> connectLooseEnds(part, snappedAt));
-            // Remove the dense vertices again: 1/16 px is the tile precision.
-            Geometry merged = DouglasPeuckerSimplifier.simplify(GEOMETRY_FACTORY.buildGeometry(parts), 1.0 / 16);
-            if (!merged.isEmpty()) {
-                VectorTile.Feature longest = lines.get(i).longest();
-                result.add(new VectorTile.Feature(longest.layer(), longest.id(), VectorTile.encodeGeometry(merged),
-                    lines.get(i).attrs(), longest.group()));
-            }
-        }
-        return result;
-    }
-
-    /** Join ways with the same attributes end to end, so a track split into several ways is one line. */
-    private static List<TramLine> joinWays(Map<String, Object> attrs, List<VectorTile.Feature> ways)
-        throws GeometryException {
-        LineMerger merger = new LineMerger();
-        // Way of each segment, to find the longest way of a joined line.
-        Map<LineSegment, VectorTile.Feature> wayOf = new HashMap<>();
-        for (VectorTile.Feature way : ways) {
-            Geometry geometry = way.geometry().decode();
-            merger.add(geometry);
-            for (int g = 0; g < geometry.getNumGeometries(); g++) {
-                Coordinate[] cs = geometry.getGeometryN(g).getCoordinates();
-                for (int i = 1; i < cs.length; i++) {
-                    LineSegment segment = new LineSegment(cs[i - 1], cs[i]);
-                    segment.normalize();
-                    wayOf.put(segment, way);
-                }
-            }
-        }
-        List<TramLine> lines = new ArrayList<>();
-        for (Object merged : merger.getMergedLineStrings()) {
-            LineString line = (LineString) merged;
-            Coordinate[] cs = line.getCoordinates();
-            VectorTile.Feature longest = ways.get(0);
-            for (int i = 1; i < cs.length; i++) {
-                LineSegment segment = new LineSegment(cs[i - 1], cs[i]);
-                segment.normalize();
-                VectorTile.Feature way = wayOf.get(segment);
-                if (way != null && LONGEST_WAY_FIRST.compare(way, longest) < 0) {
-                    longest = way;
-                }
-            }
-            lines.add(new TramLine(attrs, line, longest));
-        }
-        return lines;
-    }
-
-    private static double wayLength(VectorTile.Feature feature) {
-        return feature.tags().get(TRAM_LENGTH) instanceof Number length ? length.doubleValue() : 0;
-    }
-
-    /**
-     * Snap a line onto the kept lines and add the parts that are not snapped to {@code parts}. A part that
-     * starts or ends on a kept line joins it at a slant: the joint is moved along the kept line by twice
-     * the gap, so there is no sharp step.
-     */
-    private static void snapToKept(Coordinate[] cs, Quadtree kept, double distance, List<LineString> parts,
-        Map<Coordinate, Coordinate> snappedAt) {
-        int n = cs.length;
-        Coordinate[] moved = new Coordinate[n];
-        boolean[] snapped = new boolean[n];
-        for (int i = 0; i < n; i++) {
-            Coordinate before = cs[Math.max(0, i - 1)];
-            Coordinate after = cs[Math.min(n - 1, i + 1)];
-            Coordinate nearest = nearestParallel(cs[i], before, after, kept, distance);
-            snapped[i] = nearest != null;
-            moved[i] = snapped[i] ? nearest : cs[i];
-            if (snapped[i]) {
-                snappedAt.putIfAbsent(cs[i], nearest);
-            }
-        }
-        int a = 0;
-        while (a < n - 1) {
-            if (snapped[a] && snapped[a + 1]) {
-                a++;
-                continue;
-            }
-            // The part runs from vertex a to vertex b; no segment in it has both ends snapped.
-            int b = a + 1;
-            while (b < n - 1 && !(snapped[b] && snapped[b + 1])) {
-                b++;
-            }
-            List<Coordinate> part = new ArrayList<>();
-            part.add(snapped[a] ? moved[joint(moved, snapped, a, -1, cs[a + 1].distance(moved[a]))] : cs[a]);
-            for (int k = a + 1; k < b; k++) {
-                part.add(moved[k]);
-            }
-            part.add(snapped[b] ? moved[joint(moved, snapped, b, 1, cs[b - 1].distance(moved[b]))] : cs[b]);
-            parts.add(GEOMETRY_FACTORY.createLineString(part.toArray(Coordinate[]::new)));
-            a = b;
-        }
-    }
-
-    /** Snapped vertex up to twice {@code gap} away from vertex {@code from} along the kept line. */
-    private static int joint(Coordinate[] moved, boolean[] snapped, int from, int step, double gap) {
-        int j = from;
-        double along = 0;
-        while (j + step >= 0 && j + step < moved.length && snapped[j + step]) {
-            along += moved[j].distance(moved[j + step]);
-            if (along > 2 * gap) {
-                break;
-            }
-            j += step;
-        }
-        return j;
-    }
-
-    /**
-     * Connect the ends of a part to the kept line when another line snapped the same vertex away, for
-     * example the rest of a track at a switch.
-     */
-    private static LineString connectLooseEnds(LineString part, Map<Coordinate, Coordinate> snappedAt) {
-        List<Coordinate> cs = new ArrayList<>(List.of(part.getCoordinates()));
-        Coordinate start = snappedAt.get(cs.get(0));
-        Coordinate end = snappedAt.get(cs.get(cs.size() - 1));
-        if (start == null && end == null) {
-            return part;
-        }
-        if (start != null && !start.equals2D(cs.get(0))) {
-            cs.add(0, start);
-        }
-        if (end != null && !end.equals2D(cs.get(cs.size() - 1))) {
-            cs.add(end);
-        }
-        return GEOMETRY_FACTORY.createLineString(cs.toArray(Coordinate[]::new));
-    }
-
-    /**
-     * Nearest point on a kept track that runs parallel to the direction {@code before} → {@code after}
-     * within {@code distance} of {@code point}, or null.
-     */
-    private static Coordinate nearestParallel(Coordinate point, Coordinate before, Coordinate after, Quadtree kept,
-        double distance) {
-        double dx = after.x - before.x;
-        double dy = after.y - before.y;
-        double length = Math.hypot(dx, dy);
-        if (length == 0) {
-            return null;
-        }
-        Envelope search = new Envelope(point);
-        search.expandBy(distance);
-        Coordinate best = null;
-        double bestDistance = distance;
-        for (Object item : kept.query(search)) {
-            LineSegment segment = (LineSegment) item;
-            double d = segment.distance(point);
-            if (d > bestDistance || segment.getLength() == 0) {
-                continue;
-            }
-            double cos = Math.abs(dx * (segment.p1.x - segment.p0.x) + dy * (segment.p1.y - segment.p0.y))
-                / (length * segment.getLength());
-            if (cos >= TRAM_PARALLEL_COS) {
-                best = segment.closestPoint(point);
-                bestDistance = d;
-            }
-        }
-        return best;
     }
 
     @Override
