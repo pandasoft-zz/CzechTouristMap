@@ -102,7 +102,10 @@ export default {
     // Ratios of the manual's base widths (motorway 2.8, primary 3.0, secondary 2.8,
     // tertiary 2.5, residential 2.0, unclassified 2.5, service 2.2).
     widthFactor: {
-      motorway: 0.75, trunk: 0.8, primary: 0.95, minor: 1.2, service: 1.9,
+      motorway: 0.75, trunk: 0.8, primary: 0.95, minor: 1.2,
+      // Service roads about half as wide as streets (manual: 2.2, a bit wider than a street), so
+      // yards, premises and parking roads do not look like streets without a name. No source.
+      service: 1.1,
       // Pedestrian streets wide, so they read as one surface with the squares (no source).
       pedestrian: 1.8,
     },
@@ -111,14 +114,20 @@ export default {
     // disappear among them. Darker brown: no source. Dash patterns: no source.
     track: { color: '#4A2C0C', dashGraded: [1, 0], dash: [5, 2] },
     path: { color: '#4A2C0C', dash: [3, 2] },
+    // Paved paths: white with a grey edge, like a small street, as on mapy.cz, so they are easy to
+    // find in towns and parks. Paved cycleways have the cycleway colour as the edge. No source.
+    pavedPath: { fill: '#FFFFFF', casing: '#9A9A9A' },
     cycleway: { color: '#0040A0', dash: [3, 2] },
-    steps: { color: '#A02030' },
+    // Steps: a paved path with cross bars, like a ladder. No source.
+    steps: { color: '#606060' },
+    // Marked pedestrian crossings: white stripes on a grey band across the road. No source.
+    crossing: { color: '#8A8A8A', stripes: '#FFFFFF', minzoom: 17 },
     // Crosses over ways without access on foot, as on mapy.cz. Colour: no source.
     noAccess: { color: '#E0405A', minzoom: 14 },
   },
 
   // Tram and service track values: no source.
-  rail: { color: '#505050', ties: '#F8FCF8', tram: '#606060', serviceOpacity: 0.55 },
+  rail: { color: '#505050', ties: '#F8FCF8', tram: '#454545', serviceOpacity: 0.55 },
 
   // Kept from the first style: no minimum zoom, so main routes show from zoom 9 (manual: 11).
   hiking: {
@@ -175,7 +184,7 @@ export default {
 
   // Cliffs and steep banks: a line with ticks on the lower side, like the ZTM10 "terénní stupeň".
   // Rock symbol and name, as on mapy.cz. Colours: no source.
-  rock: { color: '#7A5A3A', label: '#5A3A20', font: 'italic' },
+  rock: { color: '#7A5A3A', label: '#5A3A20', font: 'sansItalic' },
 
   // Colours: no source. Cliffs are darker, so rock walls stand out from field edges and embankments.
   cliff: {
@@ -192,27 +201,32 @@ export default {
     indexWidth: 0.9,
     opacity: 0.85,
     // Halo in a light land colour, so the contour line does not cross the number. No source.
-    label: { color: '#906010', font: 'italic', halo: 'rgba(250, 250, 215, 0.8)', haloWidth: 1.6 },
+    label: { color: '#906010', font: 'sansItalic', halo: 'rgba(250, 250, 215, 0.8)', haloWidth: 1.6 },
   },
 
   labels: {
+    // Same font family as the topographic map (TopoSans, Liberation Sans), with the weights and styles
+    // of the tourist map. The first style used Noto Sans (fonts regular, bold, italic in theme.mjs).
     color: '#000000',
-    halo: '#FFFFFF',
-    haloWidth: 2,
-    // Size stops are at zoom 6, 9 and 13. Capital in upper case. City 11-18, town 12-18.
-    city: { size: [11, 14, 18], font: 'bold', color: '#000000', uppercase: 'capital' },
-    town: { size: [12, 13, 18], font: 'bold', color: '#000000' },
+    // Thinner, slightly transparent halo, as on the topographic map (was white, 2 px).
+    halo: 'rgba(255, 255, 255, 0.9)',
+    haloWidth: 1.5,
+    // Size stops are at zoom 6, 9 and 13. Cities and towns as on the topographic map (ZTM10 "město"):
+    // narrow bold, upper case, the same sizes.
+    city: { size: [13, 16, 23], font: 'narrowBold', color: '#000000', uppercase: 'all' },
+    town: { size: [10, 12, 18], font: 'narrowBold', color: '#000000', uppercase: true },
     // Size stops are at zoom 11 and 15.
-    village: { size: [11, 17], font: 'regular', color: '#666666' },
-    suburb: { size: 13, font: 'regular', color: '#666666' },
-    hamlet: { size: 11, font: 'regular', color: '#666666' },
-    locality: { size: 12, font: 'italic', color: '#666666' },
+    village: { size: [11, 17], font: 'sans', color: '#666666' },
+    suburb: { size: 13, font: 'sans', color: '#666666' },
+    hamlet: { size: 11, font: 'sans', color: '#666666' },
+    locality: { size: 12, font: 'sansItalic', color: '#666666' },
     // Italic is kept from the first style (manual: bold), so peaks are less dominant.
-    peak: { color: '#693600', font: 'italic', uppercase: false, eleColor: '#693600' },
-    water: { color: '#1B5FA8', font: 'italic' },
+    peak: { color: '#693600', font: 'sansItalic', uppercase: false, eleColor: '#693600' },
+    water: { color: '#1B5FA8', font: 'sansItalic' },
     // Names of national parks and CHKO along the boundary, in the boundary colour. No source.
-    protected: { font: 'italic' },
-    roadName: { color: '#000000', font: 'bold' },
+    protected: { font: 'sansItalic' },
+    roadName: { color: '#000000', font: 'sansBold' },
+    refFont: 'sansBold',
     // Road numbers in shields: text colour and shield colour.
     // Motorway shields follow the green motorway colour. II. and III. class shields use the road colour
     // (manual: green #008700), so they do not look like motorway shields.

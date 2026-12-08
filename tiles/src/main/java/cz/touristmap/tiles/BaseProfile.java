@@ -9,13 +9,9 @@ import com.onthegomap.planetiler.reader.SourceFeature;
 import com.onthegomap.planetiler.reader.osm.OsmElement;
 import com.onthegomap.planetiler.reader.osm.OsmRelationInfo;
 import com.onthegomap.planetiler.util.Parse;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import org.locationtech.jts.geom.Geometry;
-import org.locationtech.jts.geom.LineString;
+import java.util.Set;
 
 /**
  * Base map without POIs: land cover, water, roads, railways, buildings, boundaries and labels.
@@ -82,6 +78,11 @@ public class BaseProfile implements Profile {
 
     /** Road kind and min zoom. */
     private record RoadClass(String kind, int minZoom, int rank) {}
+
+    /** OSM surface values of paved paths (attribute paved=1 on path, cycleway, steps). */
+    private static final Set<String> PAVED_SURFACES = Set.of(
+        "paved", "asphalt", "concrete", "concrete:plates", "concrete:lanes", "paving_stones",
+        "paving_stones:lanes", "sett", "cobblestone", "unhewn_cobblestone", "bricks", "metal", "chipseal");
 
     private static final Map<String, RoadClass> ROADS = Map.ofEntries(
         Map.entry("motorway", new RoadClass("motorway", 5, 9)),
@@ -299,14 +300,17 @@ public class BaseProfile implements Profile {
     }
 
     private void processLine(SourceFeature sf, FeatureCollector features) {
+        // A way can be both a road and a railway: tram tracks in a street or a shared tram and bus lane
+        // (highway=service + railway=tram). It is drawn as both.
         String highway = sf.getString("highway");
         if (highway != null) {
             processRoad(sf, features, highway);
-            return;
         }
         String railway = sf.getString("railway");
         if (railway != null) {
             processRail(sf, features, railway);
+        }
+        if (highway != null || railway != null) {
             return;
         }
         String waterway = sf.getString("waterway");
@@ -341,20 +345,26 @@ public class BaseProfile implements Profile {
         if (road == null) {
             return;
         }
-        // Skip details that only add size: sidewalks, crossings, parking aisles, driveways.
-        // Private service roads and pedestrian areas are skipped too. Tracks and paths without
-        // access on foot are kept with access=no, so walkers see where they must not go.
+        // Skip details that only add size: sidewalks, parking aisles, driveways. Private service roads
+        // and pedestrian areas are skipped too. Tracks and paths without access on foot are kept with
+        // access=no, so walkers see where they must not go.
         boolean noFoot = noFootAccess(sf);
-        if (sf.hasTag("footway", "sidewalk", "crossing") || sf.hasTag("service", "parking_aisle", "driveway")
+        if (sf.hasTag("footway", "sidewalk") || sf.hasTag("service", "parking_aisle", "driveway")
             || sf.hasTag("area", "yes") || noFoot && road.rank == 3) {
             return;
         }
-        int minZoom = road.minZoom;
+        // Marked pedestrian crossings are their own kind; unmarked ones are skipped.
+        boolean crossing = sf.hasTag("footway", "crossing");
+        if (crossing && (sf.hasTag("crossing", "unmarked", "no") || sf.hasTag("crossing:markings", "no"))) {
+            return;
+        }
+        String kind = crossing ? "crossing" : road.kind;
+        int minZoom = crossing ? 14 : road.minZoom;
         if (road.kind.equals("track") && sf.hasTag("tracktype", "grade1", "grade2")) {
             minZoom = 12;
         }
         var feature = features.line("roads")
-            .setAttr("kind", road.kind)
+            .setAttr("kind", kind)
             .setMinZoom(minZoom)
             .setSortKey(layer(sf) * 10 + road.rank)
             .setMinPixelSize(0);
@@ -367,6 +377,10 @@ public class BaseProfile implements Profile {
                 feature.setAttrWithMinzoom("grade", Parse.parseIntOrNull(grade.substring(5)), 13);
             }
         }
+        String surface = sf.getString("surface");
+        if (road.rank == 1 && !crossing && surface != null && PAVED_SURFACES.contains(surface)) {
+            feature.setAttrWithMinzoom("paved", 1, 14);
+        }
         if (noFoot && road.rank < 3) {
             feature.setAttrWithMinzoom("access", "no", 13);
         }
@@ -375,7 +389,8 @@ public class BaseProfile implements Profile {
             feature.setAttrWithMinzoom("ref", sf.getString("ref"), 10);
         }
         if (road.rank >= 3) {
-            feature.setAttrWithMinzoom("name", sf.getString("name"), road.rank >= 5 ? 13 : 15);
+            // The tiles end at zoom 14, so names of minor streets must start there at the latest.
+            feature.setAttrWithMinzoom("name", sf.getString("name"), road.rank >= 5 ? 13 : 14);
         }
     }
 
@@ -408,6 +423,14 @@ public class BaseProfile implements Profile {
             .setSortKey(layer(sf));
         if (service) {
             feature.setAttr("service", 1);
+        }
+        if (kind.equals("tram")) {
+            // Only for TramMerge, which removes it again.
+            try {
+                feature.setAttr(TramMerge.LENGTH, sf.length());
+            } catch (GeometryException e) {
+                feature.setAttr(TramMerge.LENGTH, 0.0);
+            }
         }
         setStructure(sf, feature, 12);
     }
@@ -509,7 +532,9 @@ public class BaseProfile implements Profile {
     public List<VectorTile.Feature> postProcessLayerFeatures(String layer, int zoom, List<VectorTile.Feature> items)
         throws GeometryException {
         return switch (layer) {
-            case "rail" -> FeatureMerge.mergeLineStrings(mergeParallelTram(items, zoom), zoom < 13 ? 0.5 : 0, 0.25, 4);
+            // Zoom 14 is shown up to zoom 20: less simplification there, so tram curves stay round.
+            case "rail" -> FeatureMerge.mergeLineStrings(TramMerge.merge(items, zoom), zoom < 13 ? 0.5 : 0,
+                zoom < 14 ? 0.25 : 1.0 / 16, 4);
             case "roads", "waterway", "boundaries" ->
                 FeatureMerge.mergeLineStrings(items, zoom < 13 ? 0.5 : 0, 0.25, 4);
             // Union only. mergeNearbyPolygons() would join close areas with bridges and make wedge artifacts.
@@ -521,53 +546,6 @@ public class BaseProfile implements Profile {
                 : FeatureMerge.mergeMultiPolygon(items);
             default -> items;
         };
-    }
-
-    /** Distance in metres up to which two tram tracks count as one line. */
-    private static final double TRAM_TRACK_DISTANCE = 10;
-
-    /**
-     * Draw a double tram track as one line: from the longest track down, remove the parts of each
-     * track that run within {@link #TRAM_TRACK_DISTANCE} of a track already kept. Tracks that split
-     * (loops, junctions) stay. Geometries are in tile pixels (256 per tile).
-     */
-    static List<VectorTile.Feature> mergeParallelTram(List<VectorTile.Feature> items, int zoom)
-        throws GeometryException {
-        double metresPerPixel = 40_075_016.686 * Math.cos(Math.toRadians(49.8)) / (256.0 * (1 << zoom));
-        double distance = TRAM_TRACK_DISTANCE / metresPerPixel;
-        List<VectorTile.Feature> result = new ArrayList<>();
-        List<VectorTile.Feature> trams = new ArrayList<>();
-        Map<VectorTile.Feature, Geometry> geometries = new IdentityHashMap<>();
-        for (VectorTile.Feature item : items) {
-            if ("tram".equals(item.tags().get("kind"))) {
-                trams.add(item);
-                geometries.put(item, item.geometry().decode());
-            } else {
-                result.add(item);
-            }
-        }
-        trams.sort(Comparator.comparingDouble((VectorTile.Feature f) -> geometries.get(f).getLength()).reversed());
-        Geometry covered = null;
-        for (VectorTile.Feature tram : trams) {
-            Geometry line = geometries.get(tram);
-            Geometry rest = covered == null ? line : line.difference(covered);
-            List<Geometry> parts = new ArrayList<>();
-            for (int i = 0; i < rest.getNumGeometries(); i++) {
-                Geometry part = rest.getGeometryN(i);
-                // Short pieces are the ends of a removed track next to the kept one.
-                if (part instanceof LineString && part.getLength() > 2 * distance) {
-                    parts.add(part);
-                }
-            }
-            if (parts.isEmpty()) {
-                continue;
-            }
-            Geometry kept = line.getFactory().buildGeometry(parts);
-            result.add(tram.copyWithNewGeometry(kept));
-            Geometry area = kept.buffer(distance);
-            covered = covered == null ? area : covered.union(area);
-        }
-        return result;
     }
 
     @Override

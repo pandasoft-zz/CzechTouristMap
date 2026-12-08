@@ -80,10 +80,13 @@ const national = (big, small) => ['match', ['get', 'network'], [0, 1], big, smal
 export function cyclingLayers(t) {
   const group = { group: 'cycling' };
   const c = t.cycling;
+  // From zoom 14 the line gets thinner, so the paved path or road under it stays visible on both
+  // sides (no source).
   const lineWidth = (extra) => width(
     8, national(1.5 + extra, 0.8 + extra),
     12, national(2.5 + extra, 2 + extra),
-    16, national(4 + extra, 3.5 + extra),
+    14, national(3 + extra, 2.6 + extra),
+    17, national(2.4 + extra, 2 + extra),
   );
   const layers = [];
   if (c.casing) {

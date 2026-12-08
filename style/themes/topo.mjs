@@ -104,9 +104,13 @@ export default {
     // "polní a lesní cesta udržovaná" solid, "neudržovaná" dashed.
     track: { color: '#86888A', dashGraded: [1, 0], dash: [6, 3] },
     path: { color: '#86888A', dash: [3, 3] },
+    // Paved paths: white with the road casing grey. Not in ZTM10; no source.
+    pavedPath: { fill: '#FFFFFF', casing: '#86888A' },
     cycleway: { color: '#86888A', dash: [3, 3] },
     // no source
     steps: { color: '#86888A' },
+    // Marked pedestrian crossings. Not in ZTM10; no source.
+    crossing: { color: '#86888A', stripes: '#FFFFFF', minzoom: 17 },
     // Crosses over ways without access on foot. Not in ZTM10; colour: no source.
     noAccess: { color: '#E0405A', minzoom: 14 },
   },
