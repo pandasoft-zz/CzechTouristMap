@@ -19,12 +19,11 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Upload and deploy run in two jobs. In one job deploy-pages often does not see the
+# artifact yet ("No artifacts named github-pages"), see actions/deploy-pages#451.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       # The page gets the map host from the GitHub variable MAPS_BASE_URL.
@@ -38,9 +37,17 @@ jobs:
           fi
           printf 'window.CZMAP_CONFIG = { mapsHost: %s };\n' "$(node -p 'JSON.stringify(process.env.MAPS_BASE_URL)')" > site/config.js
           cat site/config.js
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
