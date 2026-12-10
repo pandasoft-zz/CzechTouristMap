@@ -30,7 +30,14 @@ npm install
 
 ## Terrain data
 
-Relief and contours use [Sonny's LiDAR DTM of Europe](https://sonny.4lima.de) (1", CC BY 4.0).
+In Czechia relief and contours use **ČÚZK DMR 5G** (airborne laser scanning, CC BY 4.0) on a grid of about
+12 m. Download it once (about 350 MB on disk, about 10 GB of transfer, 11 minutes) into `data/dmr5g/`:
+
+```
+node tools/czmap.mjs download-dmr
+```
+
+Outside Czechia they use [Sonny's LiDAR DTM of Europe](https://sonny.4lima.de) (1", CC BY 4.0).
 The tiles of the map area are in `terrain/sonny/`, stored with **Git LFS**. After cloning:
 
 ```
@@ -50,6 +57,8 @@ All tasks use one CLI: `node tools/czmap.mjs <command>` (or `npx czmap <command>
 | Command | What it does |
 |---|---|
 | `download` | Download the OSM extract of the Czech Republic to `data/` |
+| `download-dmr` | Download ČÚZK DMR 5G (terrain of Czechia) to `data/dmr5g/` |
+| `fetch-terrain` | Download relief and contours from the bucket to `dist/<part>/` (used by CI) |
 | `build all` | Build all sets (`base`, `routes`, `relief`, `contours`) of all parts into `dist/<part>/` |
 | `build base routes` | Build only some sets |
 | `build all --country cz` | Build only the parts of one country (`--part ID` for one part) |
@@ -125,8 +134,8 @@ bash tools/publish-r2.sh        # needs the R2_* variables and the AWS CLI
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
   Extract from [openstreetmap.fr](https://download.openstreetmap.fr/extracts/europe/).
-- Terrain: Sonny's LiDAR DTM of Europe (https://sonny.4lima.de), CC BY 4.0; for Czechia based on
-  ČÚZK DMR 4G, CC BY 4.0.
+- Terrain of Czechia: ČÚZK DMR 5G (https://geoportal.cuzk.gov.cz), CC BY 4.0.
+- Terrain outside Czechia: Sonny's LiDAR DTM of Europe (https://sonny.4lima.de), CC BY 4.0.
 - Elevation (fallback): Copernicus DEM GLO-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018,
   provided under COPERNICUS by the European Union and ESA.
 - Fonts: Noto Sans, Liberation Sans, Barlow Condensed (SIL OFL 1.1), Liberation Sans Narrow (GPL v2 with font

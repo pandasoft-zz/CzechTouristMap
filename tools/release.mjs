@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, DIST } from './paths.mjs';
-import { loadCountries, partFiles } from './regions.mjs';
+import { loadCountries, partFiles, reliefMaxzoom } from './regions.mjs';
 
 const SCHEMA = 1;
 
@@ -56,7 +56,7 @@ export function versionId(date = new Date()) {
   return date.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
 }
 
-function sha256(file) {
+export function sha256(file) {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256');
     fs.createReadStream(file)
@@ -142,6 +142,7 @@ export async function release({ baseUrl, version = versionId() }) {
       glyphs: `${versionUrl}/fonts/{fontstack}/{range}.pbf`,
       sprite: `${versionUrl}/sprite/sprite`,
       variant: id,
+      reliefMaxzoom: reliefMaxzoom(),
     });
     fs.writeFileSync(path.join(DIST, `style-${id}.json`), `${JSON.stringify(style, null, 2)}\n`);
     styleJson.push(style);

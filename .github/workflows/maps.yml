@@ -1,7 +1,9 @@
-# Build all PMTiles and publish them to Cloudflare R2 (docs/publishing.md).
+# Build the OSM PMTiles and publish them to Cloudflare R2 (docs/publishing.md).
 #
-# Runs once a month and on demand. The upload goes to a new version folder; latest.json is
-# switched only after all files are uploaded, so the live map never misses files.
+# Runs once a month and on demand. Relief and contours are built locally from the terrain model and
+# uploaded by hand to terrain/<part>/ in the bucket (docs/publishing.md, ADR 0008).
+# The upload goes to a new version folder; latest.json is switched only after all files are
+# uploaded, so the live map never misses files.
 # Without the R2 secrets the workflow only builds.
 name: Build and publish maps
 
@@ -44,10 +46,8 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      # LFS: the terrain tiles in terrain/sonny/ (about 200 MB of the LFS quota per run).
+      # No LFS: the terrain tiles in terrain/sonny/ are only for local relief builds.
       - uses: actions/checkout@v4
-        with:
-          lfs: true
 
       - uses: actions/setup-node@v4
         with:
@@ -61,12 +61,6 @@ jobs:
           cache: maven
           cache-dependency-path: tiles/pom.xml
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: relief/requirements.txt
-
       - name: Install
         run: npm ci
 
@@ -76,8 +70,12 @@ jobs:
       - name: Download OSM extracts
         run: node tools/czmap.mjs download
 
+      # From terrain/<part>/ in the bucket; without the R2 secrets from the live release.
+      - name: Relief and contours
+        run: node tools/czmap.mjs fetch-terrain
+
       - name: Build PMTiles
-        run: node tools/czmap.mjs build all
+        run: node tools/czmap.mjs build base routes
 
       # Fails when a file is over 500 MB or all files are over 10 GB.
       - name: Check sizes

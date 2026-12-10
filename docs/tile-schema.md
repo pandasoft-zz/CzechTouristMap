@@ -9,7 +9,7 @@ four sources with tile URLs `tiles://<set>/{z}/{x}/{y}` (routed by `viewer/tiles
 |---|---|---|---|---|
 | `base.pmtiles` | `base` | vector (MVT) | 0–14 | `tiles/` (Planetiler, profile `base`) |
 | `routes.pmtiles` | `routes` | vector (MVT) | 0–14 | `tiles/` (Planetiler, profile `routes`) |
-| `relief.pmtiles` | `relief` | raster-dem (Terrarium, WebP) | 6–12 | `relief/build_relief.py` |
+| `relief.pmtiles` | `relief` | raster-dem (Terrarium, WebP) | 6–13 | `relief/build_relief.py` |
 | `contours.pmtiles` | `contours` | vector (MVT) | 11–14 | `relief/build_contours.py` + `tiles/` (profile `contours`) |
 
 MapLibre over-zooms all sources above their max zoom, so the map stays sharp up to zoom 18.
@@ -52,33 +52,26 @@ One way can carry several hiking colours. Each colour is one feature. `count` is
 
 ## contours.pmtiles
 
-Contour lines from Sonny's LiDAR DTM (1"), via `data/contours/<part>.gpkg` (see ADR 0003).
+Contour lines from ČÚZK DMR 5G (grid of about 12 m; Sonny's 1" DTM outside Czechia), via
+`data/contours/<part>.gpkg` (see ADR 0008).
 
 | Layer | Geometry | Attributes | Min zoom |
 |---|---|---|---|
 | `contours` | line | `ele` (metres, multiple of 10) | 11 (every 100 m), 12 (every 50 m), 13 (all) |
 
-Heights are smoothed before tracing (`--sigma`, default 1.5 px) to remove the 1 m steps of the HGT values.
-Short closed loops (noise) are dropped.
+Heights are smoothed before tracing (`--sigma`, default 2 px for DMR 5G, 1.5 px for Sonny) to remove noise
+and the 1 m steps of the HGT values. Short closed loops (noise) are dropped.
 
 ## relief.pmtiles
 
-- Source: Sonny's LiDAR DTM 1" (`terrain/sonny/`, `data/sonny/`); fallback Copernicus DEM GLO-30 (30 m)
+- Source: ČÚZK DMR 5G (`data/dmr5g/`, `czmap download-dmr`) in Czechia; Sonny's LiDAR DTM 1" (`terrain/sonny/`,
+  `data/sonny/`) outside; Copernicus DEM GLO-30 where Sonny has no tiles. See ADR 0008.
+- Grid: Web Mercator, 256 px tiles at zoom 13, about 12 m per pixel in Czechia (`relief/dem_sources.py`).
 - Encoding: [Terrarium](https://github.com/tilezen/joerd/blob/master/docs/formats.md#terrarium):
   `height = R * 256 + G + B / 256 - 32768`
 - Heights are rounded to 0.25 m (`--step`). This makes the tiles much smaller with no visible change in hillshading.
-- Tile format: lossless WebP, 256 px
+- Tile format: lossless WebP, 256 px. Zoom 6–13 (6–12 without DMR 5G).
 - Only tiles near the border of the OSM extract are stored.
-
-### Known limit: 30 m resolution
-
-The source has a resolution of 1" (about 30 m). The tiles end at zoom 12. Small landforms do not show at
-large zoom: Švédské valy in Brno (a hill about 20 m high and 150 m wide) is only a soft bump, and the cliffs of
-Stránská skála are not in the data at all. Mapy.cz shows both, because it uses a LiDAR model of about 2 m.
-Stronger hillshading in the style does not help: steep valleys (e.g. Karlštejn) then turn too dark.
-
-Possible fix (not done yet):
-- Add ČÚZK DMR5G (LiDAR, about 2 m, open data since 2023) as a source in `relief/build_relief.py`.
-- Build relief up to zoom 13–14, probably as pre-computed hillshading in lossy WebP, not as raw heights.
-- Estimated size: zoom 13 adds a few hundred MB, zoom 14 about 2 GB. Files over 500 MB must be split.
-- Test first on a small area (e.g. Brno: Stránská skála, Švédské valy).
+- The style takes the max zoom of the source from the file header (`reliefMaxzoom` in `tools/regions.mjs`).
+- Size for Czechia: 375 MB, close to the 500 MB limit. Zoom 14 (about 6 m) would be about 1.3 GB and needs
+  the relief split into several files.

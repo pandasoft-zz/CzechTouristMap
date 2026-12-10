@@ -7,7 +7,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { ROOT, DATA, DIST } from './paths.mjs';
-import { loadCountries, selectParts, partFiles, loadPlaces, polyBounds, polyArea } from './regions.mjs';
+import {
+  loadCountries, selectParts, partFiles, loadPlaces, polyBounds, polyArea, reliefMaxzoom,
+} from './regions.mjs';
 
 const TILES_JAR = path.join(ROOT, 'tiles/target/czmap-tiles.jar');
 const VENV_PYTHON = process.platform === 'win32'
@@ -17,6 +19,9 @@ const VENV_PYTHON = process.platform === 'win32'
 const SIZE_LIMIT = 500 * 1000 * 1000;
 const TOTAL_LIMIT = 10 * 1000 * 1000 * 1000;
 const SETS = ['base', 'routes', 'relief', 'contours'];
+// Sets from the terrain model. They do not change with OSM: they are built locally when the terrain
+// data changes and uploaded to the bucket, and the monthly build takes them from there (fetch-terrain).
+const TERRAIN_SETS = ['relief', 'contours'];
 
 const HELP = `czmap - build, view and check the Czech Tourist Map
 
@@ -27,6 +32,12 @@ The map is built in parts (regions/): one part = one OSM extract, files in dist/
 
 Commands:
   download                Download the OSM extracts and area polygons to data/
+  download-dmr            Download ČÚZK DMR 5G (terrain of Czechia) to data/dmr5g/ for relief and
+                          contours. Parts in Czechia only; about 600 requests, resumes when stopped
+  fetch-terrain           Download relief and contours to dist/<part>/: from terrain/<part>/ in the
+                          bucket (needs the R2_* variables), else from the live release
+        --base-url URL    Public URL of the bucket (default: $MAPS_BASE_URL)
+        [--force]         Replace files that are already in dist/
   build <set...>          Build PMTiles into dist/<part>/. Sets: base, routes, relief, contours, all
                           Writes dist/regions.json (tile index for the viewer)
   index                   Write dist/regions.json only
@@ -85,6 +96,137 @@ function newestMtime(dir, skip = []) {
 function curl(url, file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   run('curl', ['-fSL', '--retry', '3', '-C', '-', '-o', file, url]);
+}
+
+function downloadDmr(parts) {
+  const czech = parts.filter((p) => p.country === 'cz');
+  if (czech.length === 0) {
+    console.log('DMR 5G covers only Czechia; no selected part is in Czechia.');
+    return;
+  }
+  ensureVenv();
+  for (const part of czech) {
+    const files = ensureInputs(part, { osm: false });
+    run(VENV_PYTHON, ['relief/fetch_dmr5g.py', `--poly=${files.poly}`]);
+  }
+}
+
+// Relief and contours are built locally and uploaded by hand to the bucket at terrainKey()
+// (docs/publishing.md, "Update relief and contours"). The release copies them into its version folder.
+const terrainKey = (part, set) => `terrain/${part.id}/${set}.pmtiles`;
+
+// R2 access from the R2_* variables (as in tools/publish-r2.sh), or null when they are not set.
+function r2Access() {
+  const { R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = process.env;
+  if (!R2_ENDPOINT || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET) {
+    return null;
+  }
+  // The dashboard shows the S3 API URL with the bucket name at the end; the AWS CLI wants it without.
+  const endpoint = R2_ENDPOINT.replace(/\/+$/, '').replace(new RegExp(`/${R2_BUCKET}$`), '');
+  const env = {
+    ...process.env,
+    AWS_ACCESS_KEY_ID: R2_ACCESS_KEY_ID,
+    AWS_SECRET_ACCESS_KEY: R2_SECRET_ACCESS_KEY,
+    AWS_DEFAULT_REGION: 'auto',
+    // R2 does not accept the default CRC checksums of new AWS CLI versions.
+    AWS_REQUEST_CHECKSUM_CALCULATION: 'when_required',
+    AWS_RESPONSE_CHECKSUM_VALIDATION: 'when_required',
+  };
+  return { bucket: R2_BUCKET, endpoint, env };
+}
+
+// Download an object of the bucket through the S3 API (not the public URL: the CDN may still serve an
+// older copy after a new upload). Returns false when the object does not exist.
+function downloadFromR2(r2, key, file) {
+  const head = spawnSync('aws', ['s3api', 'head-object', '--bucket', r2.bucket, '--key', key,
+    '--endpoint-url', r2.endpoint], { env: r2.env, encoding: 'utf8' });
+  if (head.error) {
+    throw head.error;
+  }
+  if (head.status !== 0) {
+    if (/Not Found|404/.test(head.stderr)) {
+      return false;
+    }
+    console.error(head.stderr);
+    process.exit(1);
+  }
+  run('aws', ['s3', 'cp', `s3://${r2.bucket}/${key}`, file, '--endpoint-url', r2.endpoint, '--only-show-errors'],
+    { env: r2.env });
+  return true;
+}
+
+// A PMTiles v3 file starts with "PMTiles" and the version byte 3.
+function isPmtiles(file) {
+  const header = Buffer.alloc(8);
+  const fd = fs.openSync(file, 'r');
+  try {
+    fs.readSync(fd, header, 0, 8, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return header.toString('latin1', 0, 7) === 'PMTiles' && header[7] === 3;
+}
+
+// Relief and contours into dist/<part>/: from terrain/<part>/ in the bucket (R2_* variables), else
+// from the live release (latest.json). Files that did not change keep their hash, so the release keeps
+// their "updated" date and apps do not download them again.
+async function fetchTerrain(parts, { baseUrl, force }) {
+  const r2 = r2Access();
+  let catalog;
+  let missing = false;
+  for (const part of parts) {
+    for (const set of TERRAIN_SETS) {
+      const file = partFiles(part).pmtiles(set);
+      if (fs.existsSync(file) && !force) {
+        console.log(`${part.id}/${set}: in dist/, kept`);
+        continue;
+      }
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const tmp = `${file}.download`;
+      fs.rmSync(tmp, { force: true });
+      const key = terrainKey(part, set);
+      if (r2 && downloadFromR2(r2, key, tmp)) {
+        if (!isPmtiles(tmp)) {
+          console.error(`${part.id}/${set}: ${key} in the bucket is not a PMTiles v3 file`);
+          process.exit(1);
+        }
+        console.log(`${part.id}/${set}: ${(fs.statSync(tmp).size / 1e6).toFixed(1)} MB from ${key} in the bucket`);
+        fs.renameSync(tmp, file);
+        continue;
+      }
+      if (!catalog) {
+        if (!baseUrl) {
+          console.error('fetch-terrain needs the R2_* variables, or --base-url / MAPS_BASE_URL for the live release');
+          process.exit(2);
+        }
+        const url = `${baseUrl.replace(/\/+$/, '')}/latest.json`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          console.error(`Cannot read ${url}: HTTP ${res.status}`);
+          process.exit(1);
+        }
+        catalog = await res.json();
+      }
+      const remote = catalog.countries.flatMap((c) => c.parts).find((p) => p.id === part.id)?.files?.[set];
+      if (!remote) {
+        console.error(`${part.id}/${set}: not in the bucket (${key}) and not in the live release `
+          + `${catalog.version}. Build it locally and upload it (docs/publishing.md).`);
+        missing = true;
+        continue;
+      }
+      console.log(`${part.id}/${set}: ${(remote.size / 1e6).toFixed(1)} MB from release ${catalog.version}`);
+      curl(remote.url, tmp);
+      const { sha256 } = await import('./release.mjs');
+      if ((await sha256(tmp)) !== remote.sha256) {
+        console.error(`${part.id}/${set}: SHA-256 does not match the catalog`);
+        process.exit(1);
+      }
+      fs.renameSync(tmp, file);
+    }
+  }
+  if (missing) {
+    process.exit(1);
+  }
 }
 
 function download(parts) {
@@ -283,7 +425,9 @@ async function style({ tiles, stdout, out, variant }) {
     ? `${new URL('../fonts', `${tiles}/`).href}/{fontstack}/{range}.pbf`
     : './fonts/{fontstack}/{range}.pbf';
   const sprite = tiles ? new URL('../sprite/sprite', `${tiles}/`).href : './sprite/sprite';
-  const toJson = (id) => JSON.stringify(buildStyle({ tiles: tilesUrl, glyphs, sprite, variant: id }), null, 2);
+  const reliefZoom = reliefMaxzoom();
+  const toJson = (id) => JSON.stringify(buildStyle({ tiles: tilesUrl, glyphs, sprite, variant: id,
+    reliefMaxzoom: reliefZoom }), null, 2);
   if (stdout) {
     process.stdout.write(toJson(variant || DEFAULT_THEME));
     return;
@@ -477,6 +621,7 @@ async function main() {
       'base-url': { type: 'string' },
       version: { type: 'string' },
       part: { type: 'string' },
+      force: { type: 'boolean' },
     },
   });
   // Unknown --options of "build" go to the tile builders (--country and --part are ours).
@@ -494,6 +639,10 @@ async function main() {
   switch (command) {
     case 'download':
       return download(parts());
+    case 'download-dmr':
+      return downloadDmr(parts());
+    case 'fetch-terrain':
+      return fetchTerrain(parts(), { baseUrl: values['base-url'] || process.env.MAPS_BASE_URL, force: values.force });
     case 'build':
       return build(positionals, extra, parts());
     case 'index':

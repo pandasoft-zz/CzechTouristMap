@@ -58,6 +58,30 @@ export function partFiles(part) {
   };
 }
 
+/**
+ * Max zoom of the relief that every part in dist/ has, from the PMTiles headers; undefined when
+ * no part has a relief. The style must not promise more zoom levels than the files have.
+ */
+export function reliefMaxzoom() {
+  const zooms = [];
+  for (const part of loadCountries().flatMap((c) => c.parts)) {
+    const file = partFiles(part).pmtiles('relief');
+    if (!fs.existsSync(file)) {
+      continue;
+    }
+    // PMTiles v3 header: byte 101 is the max zoom.
+    const header = Buffer.alloc(127);
+    const fd = fs.openSync(file, 'r');
+    try {
+      fs.readSync(fd, header, 0, header.length, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    zooms.push(header[101]);
+  }
+  return zooms.length > 0 ? Math.min(...zooms) : undefined;
+}
+
 /** Render presets of all countries: { name: { center, zoom, note } }. */
 export function loadPlaces() {
   const places = {};
