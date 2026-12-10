@@ -145,7 +145,7 @@ export default {
       { direction: 315, altitude: 30, shadow: 'rgba(90, 75, 60, 0.85)', highlight: 'rgba(255, 255, 255, 0.45)' },
       { direction: 270, altitude: 40, shadow: 'rgba(90, 75, 60, 0.35)', highlight: 'rgba(255, 255, 255, 0.15)' },
     ],
-    // Full exaggeration on the overzoomed elevation tiles (zoom 13+), see tourist.mjs.
+    // Full exaggeration on the overzoomed elevation tiles, see tourist.mjs.
     exaggeration: [6, 0.55, 11, 0.65, 13, 0.95],
     // no source: ZTM10 has no tint. A paler tint than the tourist map, only for the overview.
     tint: {

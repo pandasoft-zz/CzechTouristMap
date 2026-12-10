@@ -10,11 +10,14 @@ All documentation, code, and comments must be written in **plain technical Engli
 ## Architecture
 
 - `tiles/` — Planetiler profiles (Java 21, Maven). `BaseProfile` → `base.pmtiles`, `RoutesProfile` → `routes.pmtiles`.
-- `relief/build_relief.py` — DTM → `relief.pmtiles` (Terrarium WebP).
+- `relief/build_relief.py` — DTM → `relief.pmtiles` (Terrarium WebP, zoom 13).
 - `relief/build_contours.py` — DTM → `data/contours/<part>.gpkg`; Planetiler profile `contours` → `contours.pmtiles`.
+- `relief/fetch_dmr5g.py` — ČÚZK DMR 5G (terrain of Czechia) → `data/dmr5g/` (`czmap download-dmr`, ADR 0008).
+  Relief and contours are built locally and uploaded by hand to `terrain/<part>/` in the bucket; the workflow
+  copies them into each release (`czmap fetch-terrain`) and builds only `base` and `routes`.
 - `regions/` — countries and parts. A part is one OSM extract; its files are in `dist/<part>/`.
   `dist/regions.json` is the tile index; `viewer/tiles.js` routes `tiles://` tiles to the part files (ADR 0004).
-- `terrain/sonny/` — Sonny's LiDAR DTM tiles of the map area (Git LFS). Do not add tiles outside the map area
+- `terrain/sonny/` — Sonny's LiDAR DTM tiles of the map area (Git LFS), used outside Czechia. Do not add tiles outside the map area
   without asking: the LFS download quota is 10 GiB per month.
 - `style/` — MapLibre style as JS modules. `style/index.mjs` exports `buildStyle({ variant })`.
   There are two maps: `tourist` (Turistická, default) and `topo` (Topografická, inspired by ČÚZK ZTM10).

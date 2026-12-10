@@ -29,12 +29,10 @@ export const GROUPS =['base', 'relief', 'contours', 'hiking', 'cycling'];
 
 export { THEMES, DEFAULT_THEME };
 
-const ATTRIBUTION = [
-  '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>',
-  '<a href="https://spacedata.copernicus.eu/">© Copernicus DEM</a>',
-].join(' ');
+const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
 
-const CONTOUR_ATTRIBUTION = [
+// Relief and contours: ČÚZK DMR 5G in Czechia, Sonny's LiDAR DTM outside (relief/dem_sources.py).
+const TERRAIN_ATTRIBUTION = [
   '<a href="https://sonny.4lima.de/">© Sonny’s LiDAR DTM</a>',
   '<a href="https://geoportal.cuzk.gov.cz/">© ČÚZK</a>',
 ].join(' ');
@@ -46,8 +44,10 @@ const CONTOUR_ATTRIBUTION = [
  * @param {string} options.glyphs Glyph URL template with {fontstack} and {range}.
  * @param {string} options.sprite Sprite base URL (without .json / .png), see tools/sprite.mjs.
  * @param {string} [options.variant] Style variant id from style/themes/ (default: "tourist").
+ * @param {number} [options.reliefMaxzoom] Max zoom of relief.pmtiles (tools/regions.mjs reliefMaxzoom).
+ *   MapLibre shows no hillshading where the source promises tiles that the file does not have.
  */
-export function buildStyle({ tiles, glyphs, sprite, variant = DEFAULT_THEME }) {
+export function buildStyle({ tiles, glyphs, sprite, variant = DEFAULT_THEME, reliefMaxzoom = 13 }) {
   const t = getTheme(variant);
   return {
     version: 8,
@@ -74,14 +74,15 @@ export function buildStyle({ tiles, glyphs, sprite, variant = DEFAULT_THEME }) {
         tiles: ['tiles://contours/{z}/{x}/{y}'],
         minzoom: 11,
         maxzoom: 14,
-        attribution: CONTOUR_ATTRIBUTION,
+        attribution: TERRAIN_ATTRIBUTION,
       },
       relief: {
         type: 'raster-dem',
         tiles: ['tiles://relief/{z}/{x}/{y}'],
         minzoom: 6,
-        maxzoom: 12,
+        maxzoom: reliefMaxzoom,
         encoding: 'terrarium',
+        attribution: TERRAIN_ATTRIBUTION,
         tileSize: 256,
       },
     },

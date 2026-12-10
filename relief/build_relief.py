@@ -1,19 +1,24 @@
 """Build relief.pmtiles: elevation tiles (Terrarium encoding) for MapLibre hillshading.
 
 Source (--source):
+- dmr5g: ČÚZK DMR 5G in data/dmr5g/ (fetch_dmr5g.py), the LiDAR terrain model of
+  Czechia on a grid of about 12 m. Outside Czechia Sonny's DTM fills the tiles.
+  Default when data/dmr5g/ has files. Max zoom 13.
 - sonny: Sonny's LiDAR DTM of Europe, 1" HGT files in terrain/sonny/ (Git LFS) and
   data/sonny/ (https://sonny.4lima.de, CC BY 4.0). A terrain model without trees and
-  buildings. Default when these folders have files.
+  buildings. Default when there is no DMR 5G. Max zoom 12.
 - copernicus: Copernicus DEM GLO-30 (public AWS bucket, about 30 m), downloaded by
-  this script.
-  A surface model: forest edges and buildings show in the shading.
+  this script. A surface model: forest edges and buildings show in the shading.
+Copernicus also fills the margin where Sonny has no tiles.
 
 Steps:
-1. Find or download DEM tiles (1 x 1 degree) for the area.
-2. Reproject the mosaic to Web Mercator at the max zoom grid.
-3. Keep only tiles near the area polygon (the OSM extract border).
-4. Build lower zooms by 2 x 2 averaging.
-5. Encode heights as Terrarium RGB, save as lossless WebP into PMTiles.
+1. Find or download the DEM files for the area.
+2. Keep the max zoom tiles near the area polygon (the OSM extract border).
+3. Split the max zoom grid into blocks: one block is one tile at --block-zoom. Per
+   block, in parallel: read the heights (dem_sources.read_heights), build the zooms
+   down to the block zoom by 2 x 2 averaging, encode the tiles.
+4. Build the zooms below the block zoom from the block results.
+5. Write all tiles as lossless WebP (Terrarium RGB) into PMTiles.
 
 Heights are rounded to --step metres. A coarse step makes tiles much smaller,
 because the low bits of the height are noise for hillshading.
@@ -26,27 +31,38 @@ import os
 import sys
 import time
 import urllib.request
+import warnings
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-import rasterio
 from PIL import Image
-from pmtiles.tile import Compression, TileType, zxy_to_tileid
+from pmtiles.tile import Compression, TileType, tileid_to_zxy, zxy_to_tileid
 from pmtiles.writer import Writer
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
-from rasterio.warp import Resampling, reproject
 from scipy import ndimage
 
-from dem_sources import find_sonny, tile_key
+from dem_sources import (
+    GRID_ZOOM,
+    TILE_SIZE,
+    WORLD,
+    dmr_dir,
+    find_sonny,
+    lonlat_to_merc,
+    read_heights,
+    tile_key,
+)
 
 DEM_URL = (
     "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/" "{name}/{name}.tif"
 )
 
-TILE_SIZE = 256
-WORLD = 20037508.342789244  # half of the Web Mercator world width in metres
+ATTRIBUTION = {
+    "dmr5g": "© ČÚZK, © Sonny's LiDAR DTM",
+    "sonny": "© Sonny's LiDAR DTM, © ČÚZK",
+    "copernicus": "© Copernicus DEM GLO-30, ESA",
+}
 
 
 def log(message):
@@ -119,12 +135,6 @@ def read_poly(path):
     return rings
 
 
-def lonlat_to_merc(lon, lat):
-    x = lon * WORLD / 180
-    y = math.log(math.tan((90 + lat) * math.pi / 360)) * WORLD / math.pi
-    return x, y
-
-
 def tile_range(bounds, zoom):
     """Tile x/y range covering (west, south, east, north) at zoom."""
     n = 2**zoom
@@ -151,10 +161,7 @@ def encode_terrarium(height, step):
     return np.clip(rgb, 0, 255).astype(np.uint8)
 
 
-def encode_tile(args):
-    tile_id, height, step, fmt = args
-    if np.isnan(height).any():
-        height = fill_nan(height)
+def encode_tile(height, step, fmt):
     img = Image.fromarray(encode_terrarium(height, step), "RGB")
     buf = io.BytesIO()
     if fmt == "webp":
@@ -162,7 +169,7 @@ def encode_tile(args):
         img.save(buf, "WEBP", lossless=True, quality=50, method=4)
     else:
         img.save(buf, "PNG", optimize=True)
-    return tile_id, buf.getvalue()
+    return buf.getvalue()
 
 
 def fill_nan(array):
@@ -178,6 +185,49 @@ def fill_nan(array):
     return array[tuple(idx)]
 
 
+def halve(array):
+    """2 x 2 average (NaN where all four cells are NaN)."""
+    h, w = array.shape
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # "Mean of empty slice"
+        mean = np.nanmean(array.reshape(h // 2, 2, w // 2, 2), axis=(1, 3))
+    return mean.astype(np.float32)
+
+
+def tiles_of_level(level, keep, z, ox, oy, step, fmt):
+    """Encode the kept tiles of one zoom level; (ox, oy) is the tile of level[0, 0]."""
+    tiles = []
+    for ty, tx in zip(*np.nonzero(keep)):
+        tile = level[
+            ty * TILE_SIZE : (ty + 1) * TILE_SIZE,
+            tx * TILE_SIZE : (tx + 1) * TILE_SIZE,
+        ]
+        tile_id = zxy_to_tileid(z, int(ox + tx), int(oy + ty))
+        tiles.append((tile_id, encode_tile(tile, step, fmt)))
+    return tiles
+
+
+def build_block(job):
+    """Tiles of one block from max zoom down to the block zoom.
+
+    Returns (block x, block y, [(tile_id, data)], heights at the block zoom).
+    """
+    bx, by, keep, base, dmr, maxz, bz, step, fmt = job
+    n = 2 ** (maxz - bz)  # max zoom tiles per block side
+    size = n * TILE_SIZE
+    level = read_heights(bx * size, by * size, size, size, base, dmr, zoom=maxz)
+    level = fill_nan(level)
+    tiles = []
+    for z in range(maxz, bz - 1, -1):
+        if z < maxz:
+            level = halve(level)
+            kh, kw = keep.shape
+            keep = keep.reshape(kh // 2, 2, kw // 2, 2).any(axis=(1, 3))
+        scale = 2 ** (z - bz)
+        tiles += tiles_of_level(level, keep, z, bx * scale, by * scale, step, fmt)
+    return bx, by, tiles, level
+
+
 def dem_bbox(rings, margin=0.1):
     """Whole-degree DEM tiles around the area: lon0, lat0, lon1, lat1 (inclusive)."""
     lons = [p[0] for r in rings for p in r]
@@ -190,42 +240,61 @@ def dem_bbox(rings, margin=0.1):
     )
 
 
+def base_files(source, root, bbox):
+    """DEM files under DMR 5G, in mosaic order (later files win): ((lat, lon), path)."""
+    lon0, lat0, lon1, lat1 = bbox
+    copernicus = [
+        (tile_key(p.name), str(p))
+        for p in download_dem(root / "dem", (lon0, lon1), (lat0, lat1))
+    ]
+    if source == "copernicus":
+        return copernicus
+    sonny = {
+        key: path
+        for key, path in find_sonny(root).items()
+        if lat0 <= key[0] <= lat1 and lon0 <= key[1] <= lon1
+    }
+    if not sonny:
+        sys.exit(
+            "No HGT files in terrain/sonny/ or data/sonny/. Run git lfs pull, "
+            "or use --source=copernicus."
+        )
+    log(f"{len(sonny)} DEM tiles from Sonny's LiDAR DTM")
+    # The Sonny tiles come last, so they win where both exist.
+    fallback = [(key, path) for key, path in copernicus if key not in sonny]
+    log(f"{len(fallback)} Copernicus tiles fill the rest of the margin")
+    return fallback + sorted(sonny.items())
+
+
 def build(args):
     root = Path(args.data_dir)
     rings = read_poly(Path(args.poly))
-    lon0, lat0, lon1, lat1 = args.dem_bbox or dem_bbox(rings)
-    log(f"DEM tiles {lon0}..{lon1} E, {lat0}..{lat1} N")
+    bbox = args.dem_bbox or dem_bbox(rings)
+    log(f"DEM tiles {bbox[0]}..{bbox[2]} E, {bbox[1]}..{bbox[3]} N")
     source = args.source
     if source == "auto":
-        source = "sonny" if find_sonny(root) else "copernicus"
-    if source == "sonny":
-        tiles = find_sonny(root)
-        dem_files = [
-            path
-            for (lat, lon), path in sorted(tiles.items())
-            if lat0 <= lat <= lat1 and lon0 <= lon <= lon1
-        ]
-        if not dem_files:
-            sys.exit(
-                "No HGT files in terrain/sonny/ or data/sonny/ (see build_contours.py)"
-            )
-        log(f"{len(dem_files)} DEM tiles from Sonny's LiDAR DTM")
-        # Tiles in the margin without Sonny data: Copernicus underneath. The mosaic is
-        # filled in list order, so the Sonny tiles come last and win where both exist.
-        fallback = [
-            path
-            for path in download_dem(root / "dem", (lon0, lon1), (lat0, lat1))
-            if tile_key(path.name) not in tiles
-        ]
-        log(f"{len(fallback)} Copernicus tiles fill the rest of the margin")
-        dem_files = fallback + dem_files
-    else:
-        dem_files = download_dem(root / "dem", (lon0, lon1), (lat0, lat1))
+        if dmr_dir(root):
+            source = "dmr5g"
+        else:
+            source = "sonny" if find_sonny(root) else "copernicus"
+    dmr = None
+    if source == "dmr5g":
+        dmr = dmr_dir(root)
+        if dmr is None:
+            sys.exit("No files in data/dmr5g/. Run: node tools/czmap.mjs download-dmr")
+    base = base_files(source, root, bbox)
+    log(f"source: {source}")
+
+    maxz = args.maxzoom or (GRID_ZOOM if source == "dmr5g" else 12)
+    minz, bz = args.minzoom, args.block_zoom
+    if not minz <= bz <= maxz:
+        sys.exit(f"--block-zoom must be between {minz} and {maxz}")
+    if dmr is not None and maxz != GRID_ZOOM:
+        sys.exit(f"DMR 5G needs --maxzoom {GRID_ZOOM} (its grid)")
+
     lons = [p[0] for r in rings for p in r]
     lats = [p[1] for r in rings for p in r]
     area_bounds = (min(lons), min(lats), max(lons), max(lats))
-
-    maxz, minz = args.maxzoom, args.minzoom
     align = 2 ** (maxz - minz)
     x0, y0, x1, y1 = tile_range(area_bounds, maxz)
     # Align the grid to whole tiles at min zoom, so 2 x 2 averaging works.
@@ -233,36 +302,15 @@ def build(args):
     x1, y1 = (x1 // align + 1) * align - 1, (y1 // align + 1) * align - 1
     nx, ny = x1 - x0 + 1, y1 - y0 + 1
     tile_m = 2 * WORLD / 2**maxz
-    res = tile_m / TILE_SIZE
-    transform = from_origin(-WORLD + x0 * tile_m, WORLD - y0 * tile_m, res, res)
-    log(f"grid z{maxz}: {nx} x {ny} tiles ({nx * TILE_SIZE} x {ny * TILE_SIZE} px)")
-
-    started = time.time()
-    mosaic = np.full((ny * TILE_SIZE, nx * TILE_SIZE), np.nan, dtype=np.float32)
-    for i, path in enumerate(dem_files, 1):
-        with rasterio.open(path) as src:
-            reproject(
-                source=rasterio.band(src, 1),
-                destination=mosaic,
-                dst_transform=transform,
-                dst_crs="EPSG:3857",
-                dst_nodata=np.nan,
-                init_dest_nodata=False,
-                resampling=Resampling.bilinear,
-            )
-        if i % 8 == 0:
-            log(f"reprojected {i}/{len(dem_files)} DEM tiles")
-    log(f"mosaic ready in {time.time() - started:.0f} s")
 
     # Mask of max zoom tiles that touch the area polygon, grown by --margin tiles.
-    merc_rings = [[lonlat_to_merc(lon, lat) for lon, lat in r] for r in rings]
-    tile_transform = from_origin(
-        -WORLD + x0 * tile_m, WORLD - y0 * tile_m, tile_m, tile_m
-    )
+    merc_rings = [np.column_stack(lonlat_to_merc(*np.array(r).T)) for r in rings]
     keep = rasterize(
-        [{"type": "Polygon", "coordinates": [r]} for r in merc_rings],
+        [{"type": "Polygon", "coordinates": [r.tolist()]} for r in merc_rings],
         out_shape=(ny, nx),
-        transform=tile_transform,
+        transform=from_origin(
+            -WORLD + x0 * tile_m, WORLD - y0 * tile_m, tile_m, tile_m
+        ),
         all_touched=True,
         dtype=np.uint8,
     ).astype(bool)
@@ -270,49 +318,61 @@ def build(args):
         keep = ndimage.binary_dilation(keep, iterations=args.margin)
     log(f"z{maxz}: {int(keep.sum())} tiles inside the area")
 
+    n = 2 ** (maxz - bz)
+    bnx, bny = nx // n, ny // n
+    bx0, by0 = x0 // n, y0 // n
     jobs = []
-    level, level_keep = mosaic, keep
-    for z in range(maxz, minz - 1, -1):
-        scale = 2 ** (maxz - z)
-        ox, oy = x0 // scale, y0 // scale
-        if z < maxz:
-            h, w = level.shape
-            with np.errstate(invalid="ignore"):
-                level = np.nanmean(
-                    level.reshape(h // 2, 2, w // 2, 2), axis=(1, 3)
-                ).astype(np.float32)
-            kh, kw = level_keep.shape
-            level_keep = level_keep.reshape(kh // 2, 2, kw // 2, 2).any(axis=(1, 3))
-            level = fill_nan(level)
-        count = 0
-        for ty, tx in zip(*np.nonzero(level_keep)):
-            tile = level[
-                ty * TILE_SIZE : (ty + 1) * TILE_SIZE,
-                tx * TILE_SIZE : (tx + 1) * TILE_SIZE,
-            ]
-            if np.isnan(tile).all():
-                continue
-            tile_id = zxy_to_tileid(z, int(ox + tx), int(oy + ty))
-            jobs.append((tile_id, tile.copy(), args.step, args.format))
-            count += 1
-        log(f"z{z}: {count} tiles")
-    del mosaic
+    for j in range(bny):
+        for i in range(bnx):
+            k = keep[j * n : (j + 1) * n, i * n : (i + 1) * n]
+            if k.any():
+                jobs.append(
+                    (bx0 + i, by0 + j, k, base, dmr, maxz, bz, args.step, args.format)
+                )
+    log(f"{len(jobs)} blocks of {n} x {n} tiles (z{bz})")
 
-    jobs.sort(key=lambda j: j[0])
+    started = time.time()
+    tiles = []
+    level = np.full((bny * TILE_SIZE, bnx * TILE_SIZE), np.nan, dtype=np.float32)
+    with ProcessPoolExecutor(args.workers) as pool:
+        for done, (bx, by, block_tiles, heights) in enumerate(
+            pool.map(build_block, jobs), 1
+        ):
+            tiles += block_tiles
+            i, j = bx - bx0, by - by0
+            level[
+                j * TILE_SIZE : (j + 1) * TILE_SIZE, i * TILE_SIZE : (i + 1) * TILE_SIZE
+            ] = heights
+            log(
+                f"block {done}/{len(jobs)}: {len(block_tiles)} tiles "
+                f"({time.time() - started:.0f} s)"
+            )
+
+    # Zooms below the block zoom, from the block results.
+    level_keep = keep.reshape(bny, n, bnx, n).any(axis=(1, 3))
+    for z in range(bz - 1, minz - 1, -1):
+        level = fill_nan(halve(level))
+        kh, kw = level_keep.shape
+        level_keep = level_keep.reshape(kh // 2, 2, kw // 2, 2).any(axis=(1, 3))
+        scale = 2 ** (bz - z)
+        tiles += tiles_of_level(
+            level, level_keep, z, bx0 // scale, by0 // scale, args.step, args.format
+        )
+    counts = {}
+    for tile_id, _ in tiles:
+        z = tileid_to_zxy(tile_id)[0]
+        counts[z] = counts.get(z, 0) + 1
+    log("tiles per zoom: " + ", ".join(f"z{z} {c}" for z, c in sorted(counts.items())))
+
+    tiles.sort(key=lambda t: t[0])
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".pmtiles.part")
-    started = time.time()
-    total = 0
-    with open(tmp, "wb") as f, ProcessPoolExecutor(args.workers) as pool:
+    total = sum(len(data) for _, data in tiles)
+    with open(tmp, "wb") as f:
         writer = Writer(f)
-        for i, (tile_id, data) in enumerate(
-            pool.map(encode_tile, jobs, chunksize=16), 1
-        ):
+        for tile_id, data in tiles:
             writer.write_tile(tile_id, data)
-            total += len(data)
-            if i % 2000 == 0:
-                log(f"encoded {i}/{len(jobs)} tiles")
         west, south, east, north = area_bounds
         writer.finalize(
             {
@@ -329,15 +389,17 @@ def build(args):
             {
                 "name": "Czech Tourist Map - relief",
                 "description": "Elevation in Terrarium encoding for hillshading",
-                "attribution": "© Copernicus DEM GLO-30, ESA",
+                "attribution": ATTRIBUTION[source],
+                "source": source,
                 "encoding": "terrarium",
                 "step": args.step,
             },
         )
     os.replace(tmp, out)
     log(
-        f"wrote {out}: {len(jobs)} tiles, {out.stat().st_size / 1e6:.1f} MB "
-        f"(avg {total / max(len(jobs), 1) / 1e3:.1f} kB/tile) in {time.time() - started:.0f} s"
+        f"wrote {out}: {len(tiles)} tiles, {out.stat().st_size / 1e6:.1f} MB "
+        f"(avg {total / max(len(tiles), 1) / 1e3:.1f} kB/tile) "
+        f"in {time.time() - started:.0f} s"
     )
 
 
@@ -346,7 +408,9 @@ def main():
     parser.add_argument("--data-dir", default="data")
     parser.add_argument("--output", default="dist/relief.pmtiles")
     parser.add_argument(
-        "--source", choices=["auto", "sonny", "copernicus"], default="auto"
+        "--source",
+        choices=["auto", "dmr5g", "sonny", "copernicus"],
+        default="auto",
     )
     parser.add_argument(
         "--poly", required=True, help="area polygon (.poly), e.g. data/poly/cz.poly"
@@ -358,7 +422,12 @@ def main():
         help="whole-degree DEM tiles: lon0,lat0,lon1,lat1 (default: from --poly)",
     )
     parser.add_argument("--minzoom", type=int, default=6)
-    parser.add_argument("--maxzoom", type=int, default=12)
+    parser.add_argument(
+        "--maxzoom", type=int, default=None, help="default: 13 for dmr5g, else 12"
+    )
+    parser.add_argument(
+        "--block-zoom", type=int, default=9, help="one block = one tile at this zoom"
+    )
     parser.add_argument("--margin", type=int, default=2, help="extra tiles around area")
     parser.add_argument(
         "--step", type=float, default=0.25, help="height step in metres"

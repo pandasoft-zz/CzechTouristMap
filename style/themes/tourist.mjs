@@ -152,8 +152,8 @@ export default {
       { direction: 315, altitude: 30, shadow: 'rgba(70, 55, 40, 0.8)', highlight: 'rgba(255, 255, 255, 0.55)' },
       { direction: 270, altitude: 40, shadow: 'rgba(70, 55, 40, 0.35)', highlight: 'rgba(255, 255, 255, 0.2)' },
     ],
-    // The elevation tiles end at zoom 12. MapLibre flattens the slopes of tiles below zoom 15, so
-    // the overzoomed tiles need full exaggeration; otherwise small hills disappear at large zoom.
+    // The elevation tiles end at zoom 13 (12 without DMR 5G). MapLibre flattens the slopes of tiles
+    // below zoom 15, so the overzoomed tiles need full exaggeration; otherwise small hills disappear.
     exaggeration: [6, 0.6, 11, 0.65, 13, 0.85],
     // Hypsometric tint like OpenTopoMap: green lowlands, yellow uplands, brown mountains.
     // Elevations in metres (Czechia: 115–1603 m).

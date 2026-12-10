@@ -1,13 +1,14 @@
 # terrain/
 
-Terrain model for the relief and the contours, kept in the repository so CI can build without a manual
-download.
+Terrain model for the relief and the contours outside Czechia, kept in the repository so a local build
+needs no manual download. In Czechia the builders use ČÚZK DMR 5G from `data/dmr5g/`
+(`node tools/czmap.mjs download-dmr`, ADR 0008).
 
 - `sonny/` — [Sonny's LiDAR DTM of Europe](https://sonny.4lima.de), 1" HGT tiles (1 x 1 degree) as zip
   files. Licence: CC BY 4.0, attribution "Sonny (sonny.4lima.de)". For Czechia the source is ČÚZK DMR 4G
   (CC BY 4.0). `_Readme-Czechia.txt` and `_Datasources.txt` are Sonny's notes on the sources.
 - The zip files are stored with **Git LFS** (`.gitattributes`). After cloning run `git lfs pull`.
-  In GitHub Actions use `actions/checkout` with `lfs: true`.
+  The monthly workflow does not need them: it takes relief and contours from the bucket.
 
 ## Which tiles
 
