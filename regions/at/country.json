@@ -1,0 +1,13 @@
+{
+  "id": "at",
+  "name": "Österreich",
+  "view": { "center": [13.3, 47.6], "zoom": 7 },
+  "parts": [
+    {
+      "id": "at",
+      "name": "Österreich",
+      "osm": "https://download.openstreetmap.fr/extracts/europe/austria-latest.osm.pbf",
+      "poly": "https://download.openstreetmap.fr/polygons/europe/austria.poly"
+    }
+  ]
+}
