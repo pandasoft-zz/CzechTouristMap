@@ -2,6 +2,7 @@
   "id": "at",
   "name": "Österreich",
   "view": { "center": [13.3, 47.6], "zoom": 7 },
+  "terrain": { "attribution": "© BEV (ALS DTM), © Sonny's LiDAR DTM" },
   "parts": [
     {
       "id": "at",
