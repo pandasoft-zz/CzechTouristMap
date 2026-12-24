@@ -30,6 +30,9 @@ under CC BY 4.0:
   size of the 12 m grid cell.
 - `czmap download-dmr` picks the script by country. `country.json` may have `terrain.attribution`, which
   goes into the relief metadata.
+- `country.json` may set `terrain.step`, the height step of the relief. The Austrian relief at 0.25 m was
+  501 MB, just over the 500 MB limit; Austria uses 0.5 m (396 MB). The step is in the repository, so every
+  rebuild gives the same file.
 - Relief and contours of the new countries are built locally and uploaded by hand, as for Czechia.
 
 ## Consequences
