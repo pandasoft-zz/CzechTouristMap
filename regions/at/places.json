@@ -1,0 +1,9 @@
+{
+  "at": { "center": [13.3, 47.6], "zoom": 7, "note": "whole country" },
+  "wien": { "center": [16.3738, 48.2082], "zoom": 13 },
+  "salzburg": { "center": [13.0550, 47.8095], "zoom": 13 },
+  "innsbruck": { "center": [11.3933, 47.2692], "zoom": 13 },
+  "grossglockner": { "center": [12.6940, 47.0740], "zoom": 12, "note": "highest peak" },
+  "dachstein": { "center": [13.6060, 47.4750], "zoom": 12 },
+  "neusiedler-see": { "center": [16.7500, 47.8500], "zoom": 11 }
+}
