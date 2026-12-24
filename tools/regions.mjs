@@ -23,7 +23,7 @@ export function loadCountries() {
     const parts = country.parts.map((p) => (typeof p === 'string'
       ? readJson(path.join(dir, 'parts', `${p}.json`))
       : p));
-    return { ...country, parts: parts.map((p) => ({ ...p, country: country.id })) };
+    return { ...country, parts: parts.map((p) => ({ terrain: country.terrain, ...p, country: country.id })) };
   });
 }
 

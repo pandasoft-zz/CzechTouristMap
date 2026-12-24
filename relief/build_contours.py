@@ -206,8 +206,8 @@ def build(args):
     area = shapely.unary_union([shapely.Polygon(r) for r in rings]).buffer(args.margin)
     if source == "dmr5g":
         dmr = dmr_dir(root)
-        if dmr is None:
-            sys.exit("No files in data/dmr5g/. Run: node tools/czmap.mjs download-dmr")
+        if not dmr:
+            sys.exit("No chunks in data/dmr*/. Run: node tools/czmap.mjs download-dmr")
         area = shapely.transform(area, to_merc)
         res = pixel_size()
         west, south, east, north = area.bounds
