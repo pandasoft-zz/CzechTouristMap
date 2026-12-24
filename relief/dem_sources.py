@@ -81,13 +81,21 @@ def find_copernicus(root):
 
 
 def dmr_dir(data_dir):
-    """Folder with DMR 5G files, or None when it has no files."""
-    path = Path(data_dir) / "dmr5g"
-    return path if any(path.glob("*.tif")) else None
+    """Folders with national model chunks (dmr5g, dmr-sk, dmr-at); empty when no files.
+
+    Every folder holds chunks of its own country, so a chunk at a border does not
+    hide the chunk of the neighbour.
+    """
+    root = Path(data_dir)
+    return [
+        p
+        for p in sorted(root.glob("dmr5g")) + sorted(root.glob("dmr-*"))
+        if p.is_dir() and any(p.glob("*.tif"))
+    ]
 
 
 def dmr_path(folder, cx, cy):
-    """DMR 5G file of chunk (cx, cy): grid pixels from (cx, cy) * DMR_CHUNK."""
+    """Chunk file (cx, cy) of a national model: grid pixels from (cx, cy) * DMR_CHUNK."""
     return Path(folder) / f"{cx}_{cy}.tif"
 
 
@@ -120,8 +128,9 @@ def read_heights(px, py, width, height, base_files=(), dmr=None, zoom=GRID_ZOOM)
     """Heights in metres (float32, NaN = no data) of a window of the grid at zoom.
 
     base_files: ((lat, lon), path) of 1 x 1 degree DEM files, reprojected into the
-    window in list order (later files win). DMR 5G files from the folder dmr are put on
-    top: in Czechia they replace the other models. They need zoom == GRID_ZOOM.
+    window in list order (later files win). Chunks of the national models from the
+    folders in dmr (dmr_dir) are put on top: they replace the other models. They need
+    zoom == GRID_ZOOM.
     """
     heights = np.full((height, width), np.nan, dtype=np.float32)
     transform = window_transform(px, py, zoom)
@@ -141,24 +150,28 @@ def read_heights(px, py, width, height, base_files=(), dmr=None, zoom=GRID_ZOOM)
                 init_dest_nodata=False,
                 resampling=Resampling.bilinear,
             )
-    if dmr is None:
+    if not dmr:
         return heights
     if zoom != GRID_ZOOM:
-        raise ValueError(f"DMR 5G files are on the grid of zoom {GRID_ZOOM}")
-    for cy in range(py // DMR_CHUNK, (py + height - 1) // DMR_CHUNK + 1):
-        for cx in range(px // DMR_CHUNK, (px + width - 1) // DMR_CHUNK + 1):
-            path = dmr_path(dmr, cx, cy)
-            if not path.exists():
-                continue
-            x0, y0 = cx * DMR_CHUNK, cy * DMR_CHUNK
-            ax0, ay0 = max(px, x0), max(py, y0)
-            ax1 = min(px + width, x0 + DMR_CHUNK)
-            ay1 = min(py + height, y0 + DMR_CHUNK)
-            with rasterio.open(path) as src:
-                data = src.read(
-                    1, window=Window(ax0 - x0, ay0 - y0, ax1 - ax0, ay1 - ay0)
-                )
-            valid = data != DMR_NODATA
-            target = heights[ay0 - py : ay1 - py, ax0 - px : ax1 - px]
-            target[valid] = data[valid] * DMR_SCALE
+        raise ValueError(f"National model chunks are on the grid of zoom {GRID_ZOOM}")
+    for folder, cy, cx in (
+        (folder, cy, cx)
+        for folder in dmr
+        for cy in range(py // DMR_CHUNK, (py + height - 1) // DMR_CHUNK + 1)
+        for cx in range(px // DMR_CHUNK, (px + width - 1) // DMR_CHUNK + 1)
+    ):
+        path = dmr_path(folder, cx, cy)
+        if not path.exists():
+            continue
+        x0, y0 = cx * DMR_CHUNK, cy * DMR_CHUNK
+        ax0, ay0 = max(px, x0), max(py, y0)
+        ax1 = min(px + width, x0 + DMR_CHUNK)
+        ay1 = min(py + height, y0 + DMR_CHUNK)
+        with rasterio.open(path) as src:
+            data = src.read(
+                1, window=Window(ax0 - x0, ay0 - y0, ax1 - ax0, ay1 - ay0)
+            )
+        valid = data != DMR_NODATA
+        target = heights[ay0 - py : ay1 - py, ax0 - px : ax1 - px]
+        target[valid] = data[valid] * DMR_SCALE
     return heights
