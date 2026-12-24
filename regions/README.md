@@ -33,4 +33,4 @@ Split a country into several parts when a file gets bigger.
 2. Add the country to `regions.json`.
 3. Add the terrain tiles of the area to `terrain/sonny/` (see `terrain/README.md`).
 4. Build: `node tools/czmap.mjs build all --country <country>`.
-5. Before the second part: finish the border handling from ADR 0004.
+5. Borders need no extra step: the viewer merges the tiles of neighbour parts (ADR 0004).

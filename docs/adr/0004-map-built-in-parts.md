@@ -45,7 +45,10 @@ Option 2.
 - The style and the number of layers do not depend on the number of parts.
 - A page that shows the map must load `viewer/tiles.js` (and `pmtiles.js`) and call
   `registerTiles(maplibregl, <dist URL>)`. The dist URL is in the style metadata `tiles:url`.
-- **Open for the second part:** neighbour parts overlap at their borders (each extract has a
-  margin). The build must give every tile at a border to one part only, otherwise the first part
-  hides the data of the other in that tile. This is not done yet, because there is one part.
+- **Borders (2026-12-24):** neighbour parts overlap at their borders, so a border tile exists in both
+  files, each with the data of its own side. The build is not changed. `viewer/tiles.js` merges the
+  vector tiles of all parts that have the tile: layers with the same name are joined, keys and values are
+  re-indexed, and features with the same type, tags and geometry are kept once (a way that lies in both
+  extracts). A raster tile (relief) is taken from the first part: the relief of each part has a margin
+  and the same terrain there. A merge needs about 5 ms and runs only for border tiles.
 - The terrain tiles (`terrain/sonny/`) stay shared by all parts, keyed by 1 x 1 degree.
