@@ -2,7 +2,7 @@
   "id": "sk",
   "name": "Slovensko",
   "view": { "center": [19.5, 48.7], "zoom": 7 },
-  "terrain": { "attribution": "© ÚGKK SR (ZBGIS DMR 3.5), © Sonny's LiDAR DTM" },
+  "terrain": { "attribution": "© ÚGKK SR (ZBGIS DMR 3.5), © Sonny's LiDAR DTM, © Copernicus DEM GLO-30, ESA" },
   "parts": [
     {
       "id": "sk",

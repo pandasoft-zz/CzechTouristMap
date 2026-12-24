@@ -33,6 +33,10 @@ under CC BY 4.0:
 - `country.json` may set `terrain.step`, the height step of the relief. The Austrian relief at 0.25 m was
   501 MB, just over the 500 MB limit; Austria uses 0.5 m (396 MB). The step is in the repository, so every
   rebuild gives the same file.
+- A tile of zoom 6-8 is much larger than a country, and next to a border the viewer may take it from either
+  part. So `build_relief.py` reads heights for the whole area of these tiles: Sonny, and Copernicus for the
+  cells that Sonny does not have (Ukraine). Before, blocks outside the country were skipped and filled with
+  smeared edge values, which showed as streaks over the neighbour country.
 - Relief and contours of the new countries are built locally and uploaded by hand, as for Czechia.
 
 ## Consequences
