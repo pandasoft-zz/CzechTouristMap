@@ -32,8 +32,8 @@ The map is built in parts (regions/): one part = one OSM extract, files in dist/
 
 Commands:
   download                Download the OSM extracts and area polygons to data/
-  download-dmr            Download ČÚZK DMR 5G (terrain of Czechia) to data/dmr5g/ for relief and
-                          contours. Parts in Czechia only; about 600 requests, resumes when stopped
+  download-dmr            Download national terrain models (CZ: DMR 5G, SK: DMR 3.5, AT: BEV ALS) to data/dmr*/ for relief and
+                          contours. Resumes when stopped
   fetch-terrain           Download relief and contours to dist/<part>/: from terrain/<part>/ in the
                           bucket (needs the R2_* variables), else from the live release
         --base-url URL    Public URL of the bucket (default: $MAPS_BASE_URL)
@@ -98,16 +98,23 @@ function curl(url, file) {
   run('curl', ['-fSL', '--retry', '3', '-C', '-', '-o', file, url]);
 }
 
+// National terrain models, one script per country (chunks of the project grid in data/dmr*/, ADR 0008, 0009).
+const TERRAIN_FETCH = {
+  cz: 'relief/fetch_dmr5g.py',
+  sk: 'relief/fetch_zbgis.py',
+  at: 'relief/fetch_bev.py',
+};
+
 function downloadDmr(parts) {
-  const czech = parts.filter((p) => p.country === 'cz');
-  if (czech.length === 0) {
-    console.log('DMR 5G covers only Czechia; no selected part is in Czechia.');
+  const known = parts.filter((p) => TERRAIN_FETCH[p.country]);
+  if (known.length === 0) {
+    console.log(`No national terrain model for the selected parts. Countries: ${Object.keys(TERRAIN_FETCH).join(', ')}.`);
     return;
   }
   ensureVenv();
-  for (const part of czech) {
+  for (const part of known) {
     const files = ensureInputs(part, { osm: false });
-    run(VENV_PYTHON, ['relief/fetch_dmr5g.py', `--poly=${files.poly}`]);
+    run(VENV_PYTHON, [TERRAIN_FETCH[part.country], `--poly=${files.poly}`]);
   }
 }
 
@@ -342,8 +349,9 @@ function buildRelief(part, extra) {
   // --source is shared with the contours; other contour options are not for the relief.
   const reliefExtra = extra.filter((a) => a.startsWith('--source') || !isContourOption(a));
   fs.mkdirSync(files.dist, { recursive: true });
+  const attribution = part.terrain?.attribution ? [`--attribution=${part.terrain.attribution}`] : [];
   run(VENV_PYTHON, ['relief/build_relief.py', `--poly=${files.poly}`, `--output=${files.pmtiles('relief')}`,
-    ...reliefExtra]);
+    ...attribution, ...reliefExtra]);
 }
 
 // Options of relief/build_contours.py; all other options go to Planetiler.

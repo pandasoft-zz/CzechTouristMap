@@ -280,8 +280,8 @@ def build(args):
     dmr = None
     if source == "dmr5g":
         dmr = dmr_dir(root)
-        if dmr is None:
-            sys.exit("No files in data/dmr5g/. Run: node tools/czmap.mjs download-dmr")
+        if not dmr:
+            sys.exit("No chunks in data/dmr*/. Run: node tools/czmap.mjs download-dmr")
     base = base_files(source, root, bbox)
     log(f"source: {source}")
 
@@ -289,7 +289,7 @@ def build(args):
     minz, bz = args.minzoom, args.block_zoom
     if not minz <= bz <= maxz:
         sys.exit(f"--block-zoom must be between {minz} and {maxz}")
-    if dmr is not None and maxz != GRID_ZOOM:
+    if dmr and maxz != GRID_ZOOM:
         sys.exit(f"DMR 5G needs --maxzoom {GRID_ZOOM} (its grid)")
 
     lons = [p[0] for r in rings for p in r]
@@ -389,7 +389,7 @@ def build(args):
             {
                 "name": "Czech Tourist Map - relief",
                 "description": "Elevation in Terrarium encoding for hillshading",
-                "attribution": ATTRIBUTION[source],
+                "attribution": args.attribution or ATTRIBUTION[source],
                 "source": source,
                 "encoding": "terrarium",
                 "step": args.step,
@@ -422,6 +422,9 @@ def main():
         help="whole-degree DEM tiles: lon0,lat0,lon1,lat1 (default: from --poly)",
     )
     parser.add_argument("--minzoom", type=int, default=6)
+    parser.add_argument(
+        "--attribution", default=None, help="attribution text (default: from source)"
+    )
     parser.add_argument(
         "--maxzoom", type=int, default=None, help="default: 13 for dmr5g, else 12"
     )
