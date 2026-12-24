@@ -1,0 +1,8 @@
+{
+  "sk": { "center": [19.5, 48.7], "zoom": 7, "note": "whole country" },
+  "bratislava": { "center": [17.1077, 48.1486], "zoom": 13 },
+  "kosice": { "center": [21.2611, 48.7164], "zoom": 13 },
+  "gerlach": { "center": [20.1330, 49.1640], "zoom": 12, "note": "High Tatras, highest peak" },
+  "mala-fatra": { "center": [19.0300, 49.2200], "zoom": 12 },
+  "slovensky-raj": { "center": [20.3800, 48.9400], "zoom": 13 }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "sk",
+  "name": "Slovensko",
+  "view": { "center": [19.5, 48.7], "zoom": 7 },
+  "parts": [
+    {
+      "id": "sk",
+      "name": "Slovensko",
+      "osm": "https://download.openstreetmap.fr/extracts/europe/slovakia-latest.osm.pbf",
+      "poly": "https://download.openstreetmap.fr/polygons/europe/slovakia.poly"
+    }
+  ]
+}
