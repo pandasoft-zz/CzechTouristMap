@@ -350,8 +350,10 @@ function buildRelief(part, extra) {
   const reliefExtra = extra.filter((a) => a.startsWith('--source') || !isContourOption(a));
   fs.mkdirSync(files.dist, { recursive: true });
   const attribution = part.terrain?.attribution ? [`--attribution=${part.terrain.attribution}`] : [];
+  // Height step of the relief from country.json (a coarser step makes a smaller file); --step on the command line wins.
+  const step = part.terrain?.step && !extra.some((a) => a.startsWith('--step')) ? [`--step=${part.terrain.step}`] : [];
   run(VENV_PYTHON, ['relief/build_relief.py', `--poly=${files.poly}`, `--output=${files.pmtiles('relief')}`,
-    ...attribution, ...reliefExtra]);
+    ...attribution, ...step, ...reliefExtra]);
 }
 
 // Options of relief/build_contours.py; all other options go to Planetiler.

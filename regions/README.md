@@ -27,6 +27,18 @@ Split a country into several parts when a file gets bigger.
 
 `country.json` lists parts inline (objects) or by id (strings, read from `parts/<id>.json`).
 
+## Terrain options
+
+`country.json` may have a `terrain` object (used for the relief of all parts of the country):
+
+```json
+"terrain": { "attribution": "© ...", "step": 0.5 }
+```
+
+- `attribution`: text in the relief metadata.
+- `step`: height step of the relief in metres (default 0.25). A coarser step makes the file smaller. Use it
+  when a relief file is over the 500 MB limit. `czmap build relief --step=N` overrides it.
+
 ## Add a country
 
 1. Create `regions/<country>/country.json` (and `parts/` for a large country).
