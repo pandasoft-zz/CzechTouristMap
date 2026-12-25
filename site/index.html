@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Czech Tourist Map</title>
-  <meta name="description" content="Turistická a topografická mapa Česka z otevřených dat: značky KČT, reliéf a vrstevnice z lidaru. Pro web i offline v mobilu.">
+  <meta name="description" content="Turistická a topografická mapa Česka, Slovenska a Rakouska z otevřených dat: značené trasy, reliéf a vrstevnice z lidaru. Pro web i offline v mobilu.">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,9 +15,9 @@
   <header class="hero">
     <img class="hero-map" src="img/hero.webp" alt="Turistická mapa Krkonoš: hřebeny se Sněžkou, značené trasy, vrstevnice a stínovaný reliéf" width="2700" height="1350">
     <div class="hero-post">
-      <p class="sign sign-red"><span class="sign-name">Czech Tourist Map</span><span class="sign-sub">turistická a topografická mapa Česka</span></p>
+      <p class="sign sign-red"><span class="sign-name">Czech Tourist Map</span><span class="sign-sub">turistická a topografická mapa Česka, Slovenska a Rakouska</span></p>
       <h1>Turistická mapa, která vypadá česky</h1>
-      <p class="lead">Značky KČT tak, jak je znáte z lesa, reliéf a vrstevnice z leteckého laserového skenování a dva styly: turistický a topografický. Celá z otevřených dat, pro web i offline v mobilu.</p>
+      <p class="lead">Značky KČT tak, jak je znáte z lesa, reliéf a vrstevnice z leteckého laserového skenování a dva styly: turistický a topografický. Pokrývá Česko, Slovensko a Rakousko, celá z otevřených dat, pro web i offline v mobilu.</p>
       <p class="actions">
         <a class="button" href="#live">Vyzkoušet mapu</a>
         <a class="button button-quiet" href="https://github.com/pandasoft-zz/CzechTouristMap">Zdrojový kód na GitHubu</a>
@@ -31,7 +31,7 @@
       <div class="prose">
         <p>Mapy z otevřených dat většinou vypadají jako OpenStreetMap s barevnými čárami navíc. Kdo chodí po Česku, zná ale jiný obraz: bílo-červené pruhy na stromech, hnědé vrstevnice, jemně stínované kopce a popisky, ze kterých hned poznáte město od samoty.</p>
         <p>Czech Tourist Map tenhle obraz skládá z volně dostupných dat. Začala jako vzhled pro offline mapy v Androidu (Mapsforge), dnes je to sada souborů PMTiles a stylů pro MapLibre. Stejná mapa tak běží na webu i v mobilní aplikaci bez signálu.</p>
-        <p>Mapa se jednou měsíčně postaví znovu z aktuálních dat OpenStreetMap. Vše, co k tomu potřebuje, je v repozitáři.</p>
+        <p>Začínala Českem, teď pokračuje i za hranicí na Slovensku a v Rakousku. Jednou měsíčně se postaví znovu z aktuálních dat OpenStreetMap a postup je celý v repozitáři.</p>
       </div>
     </section>
 
@@ -81,7 +81,7 @@
         <dt>Silnice, cesty, lesy, vody, budovy, trasy</dt>
         <dd><a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, licence ODbL</dd>
         <dt>Reliéf a vrstevnice</dt>
-        <dd>v Česku <a href="https://geoportal.cuzk.gov.cz/">ČÚZK DMR 5G</a> v mřížce asi 12 m, mimo Česko <a href="https://sonny.4lima.de/">Sonny’s LiDAR DTM</a>, obojí licence CC BY 4.0</dd>
+        <dd>v mřížce asi 12 m: v Česku <a href="https://geoportal.cuzk.gov.cz/">ČÚZK DMR 5G</a>, na Slovensku <a href="https://www.skgeodesy.sk/">ÚGKK SR DMR 3.5</a>, v Rakousku <a href="https://data.bev.gv.at/">BEV ALS DTM</a>; okolí těchto zemí <a href="https://sonny.4lima.de/">Sonny’s LiDAR DTM</a>, vše licence CC BY 4.0. Kde Sonny data nemá, doplňuje je <a href="https://dataspace.copernicus.eu/">Copernicus DEM</a> © ESA</dd>
         <dt>Barvy topografické mapy</dt>
         <dd>legenda ZTM10, ČÚZK</dd>
         <dt>Písma</dt>
@@ -108,7 +108,7 @@
   </main>
 
   <footer class="footer">
-    <p>Czech Tourist Map je otevřený projekt. Mapová data © přispěvatelé OpenStreetMap, výšky © ČÚZK, © Sonny.</p>
+    <p>Czech Tourist Map je otevřený projekt. Mapová data © přispěvatelé OpenStreetMap, výšky © ČÚZK, © ÚGKK SR, © BEV, © Sonny, © Copernicus DEM, ESA.</p>
   </footer>
 
   <!-- config.js is written by .github/workflows/pages.yml from the variable MAPS_BASE_URL. -->
