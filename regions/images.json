@@ -1,1 +1,5 @@
-{}
+{
+  "heights-at": "ghcr.io/pandasoft-zz/czechtouristmap/heights-at:51816128986-1@sha256:8c9bf9a5f415fc86392218d45e4d8ce14f4df00cb98523d0b1804b095db0c5b2",
+  "heights-europe": "ghcr.io/pandasoft-zz/czechtouristmap/heights-europe:51816128986-1@sha256:3594528f2c12b65f917812eb02d45ea4d0231708b08f0b1279b3f2ef61d07e59",
+  "heights-sk": "ghcr.io/pandasoft-zz/czechtouristmap/heights-sk:51816128986-1@sha256:3a5169718c5823a602e00b69717f1c8627d7df62c399d79bc7830c583c1e9712"
+}
