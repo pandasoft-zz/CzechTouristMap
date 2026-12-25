@@ -10,6 +10,7 @@ import { ROOT, DATA, DIST } from './paths.mjs';
 import {
   loadCountries, selectParts, partFiles, loadPlaces, polyBounds, polyArea, reliefMaxzoom,
 } from './regions.mjs';
+import { NATIONAL, TERRAIN_SETS, pullHeights, pullTerrain, pushImage, writePins } from './images.mjs';
 
 const TILES_JAR = path.join(ROOT, 'tiles/target/czmap-tiles.jar');
 const VENV_PYTHON = process.platform === 'win32'
@@ -19,9 +20,6 @@ const VENV_PYTHON = process.platform === 'win32'
 const SIZE_LIMIT = 500 * 1000 * 1000;
 const TOTAL_LIMIT = 10 * 1000 * 1000 * 1000;
 const SETS = ['base', 'routes', 'relief', 'contours'];
-// Sets from the terrain model. They do not change with OSM: they are built locally when the terrain
-// data changes and uploaded to the bucket, and the monthly build takes them from there (fetch-terrain).
-const TERRAIN_SETS = ['relief', 'contours'];
 
 const HELP = `czmap - build, view and check the Czech Tourist Map
 
@@ -32,12 +30,20 @@ The map is built in parts (regions/): one part = one OSM extract, files in dist/
 
 Commands:
   download                Download the OSM extracts and area polygons to data/
-  download-dmr            Download ČÚZK DMR 5G (terrain of Czechia) to data/dmr5g/ for relief and
-                          contours. Parts in Czechia only; about 600 requests, resumes when stopped
-  fetch-terrain           Download relief and contours to dist/<part>/: from terrain/<part>/ in the
-                          bucket (needs the R2_* variables), else from the live release
+  download-dmr            Download national terrain models (CZ: DMR 5G, SK: DMR 3.5, AT: BEV ALS) to data/dmr*/ for relief and
+                          contours. Resumes when stopped
+  download-sonny          Download Sonny's DTM tiles around the countries to data/sonny/europe/ (about 1.7 GB)
+  fetch-terrain           Get relief and contours into dist/<part>/ from the images in regions/images.json
+                          (needs Docker). A country without an image: from the live release
         --base-url URL    Public URL of the bucket (default: $MAPS_BASE_URL)
         [--force]         Replace files that are already in dist/
+  fetch-heights           Get the heights of all countries and Sonny's tiles into data/ from the images
+        [--force]         Replace files that are already in data/
+  push-image <name...>    Build terrain images from local files, push them and pin them in
+                          regions/images.json: heights-europe, heights-<country>, terrain-<country>
+        [--version ID]    Image tag (default: UTC time, 20261020-0315)
+        [--pin-file FILE] Also write the pin of the image to a file
+  pin <file...>           Add pins from files of push-image --pin-file to regions/images.json
   build <set...>          Build PMTiles into dist/<part>/. Sets: base, routes, relief, contours, all
                           Writes dist/regions.json (tile index for the viewer)
   index                   Write dist/regions.json only
@@ -99,82 +105,27 @@ function curl(url, file) {
 }
 
 function downloadDmr(parts) {
-  const czech = parts.filter((p) => p.country === 'cz');
-  if (czech.length === 0) {
-    console.log('DMR 5G covers only Czechia; no selected part is in Czechia.');
+  const known = parts.filter((p) => NATIONAL[p.country]);
+  if (known.length === 0) {
+    console.log(`No national terrain model for the selected parts. Countries: ${Object.keys(NATIONAL).join(', ')}.`);
     return;
   }
   ensureVenv();
-  for (const part of czech) {
+  for (const part of known) {
     const files = ensureInputs(part, { osm: false });
-    run(VENV_PYTHON, ['relief/fetch_dmr5g.py', `--poly=${files.poly}`]);
+    run(VENV_PYTHON, [NATIONAL[part.country].script, `--poly=${files.poly}`]);
   }
 }
 
-// Relief and contours are built locally and uploaded by hand to the bucket at terrainKey()
-// (docs/publishing.md, "Update relief and contours"). The release copies them into its version folder.
-const terrainKey = (part, set) => `terrain/${part.id}/${set}.pmtiles`;
-
-// R2 access from the R2_* variables (as in tools/publish-r2.sh), or null when they are not set.
-function r2Access() {
-  const { R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = process.env;
-  if (!R2_ENDPOINT || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET) {
-    return null;
-  }
-  // The dashboard shows the S3 API URL with the bucket name at the end; the AWS CLI wants it without.
-  const endpoint = R2_ENDPOINT.replace(/\/+$/, '').replace(new RegExp(`/${R2_BUCKET}$`), '');
-  const env = {
-    ...process.env,
-    AWS_ACCESS_KEY_ID: R2_ACCESS_KEY_ID,
-    AWS_SECRET_ACCESS_KEY: R2_SECRET_ACCESS_KEY,
-    AWS_DEFAULT_REGION: 'auto',
-    // R2 does not accept the default CRC checksums of new AWS CLI versions.
-    AWS_REQUEST_CHECKSUM_CALCULATION: 'when_required',
-    AWS_RESPONSE_CHECKSUM_VALIDATION: 'when_required',
-  };
-  return { bucket: R2_BUCKET, endpoint, env };
-}
-
-// Download an object of the bucket through the S3 API (not the public URL: the CDN may still serve an
-// older copy after a new upload). Returns false when the object does not exist.
-function downloadFromR2(r2, key, file) {
-  const head = spawnSync('aws', ['s3api', 'head-object', '--bucket', r2.bucket, '--key', key,
-    '--endpoint-url', r2.endpoint], { env: r2.env, encoding: 'utf8' });
-  if (head.error) {
-    throw head.error;
-  }
-  if (head.status !== 0) {
-    if (/Not Found|404/.test(head.stderr)) {
-      return false;
-    }
-    console.error(head.stderr);
-    process.exit(1);
-  }
-  run('aws', ['s3', 'cp', `s3://${r2.bucket}/${key}`, file, '--endpoint-url', r2.endpoint, '--only-show-errors'],
-    { env: r2.env });
-  return true;
-}
-
-// A PMTiles v3 file starts with "PMTiles" and the version byte 3.
-function isPmtiles(file) {
-  const header = Buffer.alloc(8);
-  const fd = fs.openSync(file, 'r');
-  try {
-    fs.readSync(fd, header, 0, 8, 0);
-  } finally {
-    fs.closeSync(fd);
-  }
-  return header.toString('latin1', 0, 7) === 'PMTiles' && header[7] === 3;
-}
-
-// Relief and contours into dist/<part>/: from terrain/<part>/ in the bucket (R2_* variables), else
-// from the live release (latest.json). Files that did not change keep their hash, so the release keeps
+// Relief and contours into dist/<part>/: from the image of the country (tools/images.mjs), else from
+// the live release (latest.json). Files that did not change keep their hash, so the release keeps
 // their "updated" date and apps do not download them again.
 async function fetchTerrain(parts, { baseUrl, force }) {
-  const r2 = r2Access();
   let catalog;
   let missing = false;
-  for (const part of parts) {
+  const withoutImage = new Set([...new Set(parts.map((p) => p.country))]
+    .filter((country) => !pullTerrain(country, parts.filter((p) => p.country === country), { force })));
+  for (const part of parts.filter((p) => withoutImage.has(p.country))) {
     for (const set of TERRAIN_SETS) {
       const file = partFiles(part).pmtiles(set);
       if (fs.existsSync(file) && !force) {
@@ -184,19 +135,9 @@ async function fetchTerrain(parts, { baseUrl, force }) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = `${file}.download`;
       fs.rmSync(tmp, { force: true });
-      const key = terrainKey(part, set);
-      if (r2 && downloadFromR2(r2, key, tmp)) {
-        if (!isPmtiles(tmp)) {
-          console.error(`${part.id}/${set}: ${key} in the bucket is not a PMTiles v3 file`);
-          process.exit(1);
-        }
-        console.log(`${part.id}/${set}: ${(fs.statSync(tmp).size / 1e6).toFixed(1)} MB from ${key} in the bucket`);
-        fs.renameSync(tmp, file);
-        continue;
-      }
       if (!catalog) {
         if (!baseUrl) {
-          console.error('fetch-terrain needs the R2_* variables, or --base-url / MAPS_BASE_URL for the live release');
+          console.error(`${part.country}: no image in regions/images.json. For the live release use --base-url or MAPS_BASE_URL`);
           process.exit(2);
         }
         const url = `${baseUrl.replace(/\/+$/, '')}/latest.json`;
@@ -209,8 +150,8 @@ async function fetchTerrain(parts, { baseUrl, force }) {
       }
       const remote = catalog.countries.flatMap((c) => c.parts).find((p) => p.id === part.id)?.files?.[set];
       if (!remote) {
-        console.error(`${part.id}/${set}: not in the bucket (${key}) and not in the live release `
-          + `${catalog.version}. Build it locally and upload it (docs/publishing.md).`);
+        console.error(`${part.id}/${set}: no image in regions/images.json and not in the live release `
+          + `${catalog.version}. Run the workflow "Build terrain" (docs/publishing.md).`);
         missing = true;
         continue;
       }
@@ -342,8 +283,11 @@ function buildRelief(part, extra) {
   // --source is shared with the contours; other contour options are not for the relief.
   const reliefExtra = extra.filter((a) => a.startsWith('--source') || !isContourOption(a));
   fs.mkdirSync(files.dist, { recursive: true });
+  const attribution = part.terrain?.attribution ? [`--attribution=${part.terrain.attribution}`] : [];
+  // Height step of the relief from country.json (a coarser step makes a smaller file); --step on the command line wins.
+  const step = part.terrain?.step && !extra.some((a) => a.startsWith('--step')) ? [`--step=${part.terrain.step}`] : [];
   run(VENV_PYTHON, ['relief/build_relief.py', `--poly=${files.poly}`, `--output=${files.pmtiles('relief')}`,
-    ...reliefExtra]);
+    ...attribution, ...step, ...reliefExtra]);
 }
 
 // Options of relief/build_contours.py; all other options go to Planetiler.
@@ -622,6 +566,7 @@ async function main() {
       version: { type: 'string' },
       part: { type: 'string' },
       force: { type: 'boolean' },
+      'pin-file': { type: 'string' },
     },
   });
   // Unknown --options of "build" go to the tile builders (--country and --part are ours).
@@ -641,8 +586,24 @@ async function main() {
       return download(parts());
     case 'download-dmr':
       return downloadDmr(parts());
+    case 'download-sonny':
+      ensureVenv();
+      return run(VENV_PYTHON, ['relief/fetch_sonny.py']);
     case 'fetch-terrain':
       return fetchTerrain(parts(), { baseUrl: values['base-url'] || process.env.MAPS_BASE_URL, force: values.force });
+    case 'fetch-heights':
+      return pullHeights({ force: values.force });
+    case 'push-image': {
+      const { versionId } = await import('./release.mjs');
+      const version = values.version || versionId();
+      if (positionals.length === 0 || (values['pin-file'] && positionals.length > 1)) {
+        console.error('push-image needs image names (one name with --pin-file), e.g. terrain-cz');
+        process.exit(2);
+      }
+      return positionals.forEach((name) => pushImage(name, { version, pinFile: values['pin-file'] }));
+    }
+    case 'pin':
+      return positionals.forEach((file) => writePins(JSON.parse(fs.readFileSync(file, 'utf8'))));
     case 'build':
       return build(positionals, extra, parts());
     case 'index':

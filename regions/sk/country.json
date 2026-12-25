@@ -1,0 +1,14 @@
+{
+  "id": "sk",
+  "name": "Slovensko",
+  "view": { "center": [19.5, 48.7], "zoom": 7 },
+  "terrain": { "attribution": "© ÚGKK SR (ZBGIS DMR 3.5), © Sonny's LiDAR DTM, © Copernicus DEM GLO-30, ESA" },
+  "parts": [
+    {
+      "id": "sk",
+      "name": "Slovensko",
+      "osm": "https://download.openstreetmap.fr/extracts/europe/slovakia-latest.osm.pbf",
+      "poly": "https://download.openstreetmap.fr/polygons/europe/slovakia.poly"
+    }
+  ]
+}

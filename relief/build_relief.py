@@ -4,8 +4,8 @@ Source (--source):
 - dmr5g: ČÚZK DMR 5G in data/dmr5g/ (fetch_dmr5g.py), the LiDAR terrain model of
   Czechia on a grid of about 12 m. Outside Czechia Sonny's DTM fills the tiles.
   Default when data/dmr5g/ has files. Max zoom 13.
-- sonny: Sonny's LiDAR DTM of Europe, 1" HGT files in terrain/sonny/ (Git LFS) and
-  data/sonny/ (https://sonny.4lima.de, CC BY 4.0). A terrain model without trees and
+- sonny: Sonny's LiDAR DTM of Europe, 1" HGT files in data/sonny/
+  (fetch_sonny.py, https://sonny.4lima.de, CC BY 4.0). A terrain model without trees and
   buildings. Default when there is no DMR 5G. Max zoom 12.
 - copernicus: Copernicus DEM GLO-30 (public AWS bucket, about 30 m), downloaded by
   this script. A surface model: forest edges and buildings show in the shading.
@@ -32,7 +32,7 @@ import sys
 import time
 import urllib.request
 import warnings
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -96,21 +96,23 @@ def download(url, path, attempts=4):
     return True
 
 
-def download_dem(dem_dir, lon_range, lat_range):
+def download_dem(dem_dir, cells):
+    """Copernicus files of (lat, lon) cells; downloads the missing ones."""
     dem_dir.mkdir(parents=True, exist_ok=True)
-    files = []
-    for lat in range(lat_range[0], lat_range[1] + 1):
-        for lon in range(lon_range[0], lon_range[1] + 1):
-            ns = "N" if lat >= 0 else "S"
-            ew = "E" if lon >= 0 else "W"
-            name = (
-                f"Copernicus_DSM_COG_10_{ns}{abs(lat):02d}_00_{ew}{abs(lon):03d}_00_DEM"
-            )
-            path = dem_dir / f"{name}.tif"
-            if download(DEM_URL.format(name=name), path):
-                files.append(path)
-            else:
-                log(f"missing DEM tile {name} (sea or no data)")
+
+    def fetch(cell):
+        lat, lon = cell
+        ns = "N" if lat >= 0 else "S"
+        ew = "E" if lon >= 0 else "W"
+        name = f"Copernicus_DSM_COG_10_{ns}{abs(lat):02d}_00_{ew}{abs(lon):03d}_00_DEM"
+        path = dem_dir / f"{name}.tif"
+        if download(DEM_URL.format(name=name), path):
+            return path
+        log(f"missing DEM tile {name} (sea or no data)")
+        return None
+
+    with ThreadPoolExecutor(4) as pool:
+        files = [path for path in pool.map(fetch, sorted(cells)) if path]
     log(f"{len(files)} DEM tiles ready in {dem_dir}")
     return files
 
@@ -228,48 +230,71 @@ def build_block(job):
     return bx, by, tiles, level
 
 
-def dem_bbox(rings, margin=0.1):
-    """Whole-degree DEM tiles around the area: lon0, lat0, lon1, lat1 (inclusive)."""
-    lons = [p[0] for r in rings for p in r]
-    lats = [p[1] for r in rings for p in r]
+def coarse_block(job):
+    """Heights of a block without tiles of its own, for the zooms below the block zoom.
+
+    Read at 4 times the resolution of the block zoom and averaged down.
+    """
+    bx, by, base, bz = job
+    size = TILE_SIZE * 4
+    heights = read_heights(bx * size, by * size, size, size, base, zoom=bz + 2)
+    return bx, by, halve(halve(heights))
+
+
+def tiles_bbox(area_bounds, minzoom):
+    """Whole-degree box of the tiles at minzoom that touch the area.
+
+    A tile of a low zoom is much larger than the area. Without heights in all of it the
+    gaps are filled with smeared edge values (streaks), which show where a neighbour
+    part uses the tile.
+    """
+    x0, y0, x1, y1 = tile_range(area_bounds, minzoom)
+    n = 2**minzoom
+
+    def lon(x):
+        return x / n * 360 - 180
+
+    def lat(y):
+        return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+
     return (
-        math.floor(min(lons) - margin),
-        math.floor(min(lats) - margin),
-        math.floor(max(lons) + margin),
-        math.floor(max(lats) + margin),
+        math.floor(lon(x0)),
+        math.floor(lat(y1 + 1)),
+        math.floor(lon(x1 + 1)),
+        math.floor(lat(y0)),
     )
 
 
 def base_files(source, root, bbox):
-    """DEM files under DMR 5G, in mosaic order (later files win): ((lat, lon), path)."""
+    """DEM files under the national models, in mosaic order: ((lat, lon), path).
+
+    Copernicus is downloaded only for the cells of bbox that Sonny does not have.
+    """
     lon0, lat0, lon1, lat1 = bbox
+    cells = {(a, o) for a in range(lat0, lat1 + 1) for o in range(lon0, lon1 + 1)}
+    sonny = {}
+    if source != "copernicus":
+        sonny = {key: path for key, path in find_sonny(root).items() if key in cells}
+        if not sonny:
+            sys.exit(
+                "No HGT files in data/sonny/. "
+                "Run: node tools/czmap.mjs download-sonny"
+            )
+        log(f"{len(sonny)} DEM tiles from Sonny's LiDAR DTM")
     copernicus = [
         (tile_key(p.name), str(p))
-        for p in download_dem(root / "dem", (lon0, lon1), (lat0, lat1))
+        for p in download_dem(root / "dem", cells - sonny.keys())
     ]
-    if source == "copernicus":
-        return copernicus
-    sonny = {
-        key: path
-        for key, path in find_sonny(root).items()
-        if lat0 <= key[0] <= lat1 and lon0 <= key[1] <= lon1
-    }
-    if not sonny:
-        sys.exit(
-            "No HGT files in terrain/sonny/ or data/sonny/. Run git lfs pull, "
-            "or use --source=copernicus."
-        )
-    log(f"{len(sonny)} DEM tiles from Sonny's LiDAR DTM")
-    # The Sonny tiles come last, so they win where both exist.
-    fallback = [(key, path) for key, path in copernicus if key not in sonny]
-    log(f"{len(fallback)} Copernicus tiles fill the rest of the margin")
-    return fallback + sorted(sonny.items())
+    return copernicus + sorted(sonny.items())
 
 
 def build(args):
     root = Path(args.data_dir)
     rings = read_poly(Path(args.poly))
-    bbox = args.dem_bbox or dem_bbox(rings)
+    lons = [p[0] for r in rings for p in r]
+    lats = [p[1] for r in rings for p in r]
+    area_bounds = (min(lons), min(lats), max(lons), max(lats))
+    bbox = args.dem_bbox or tiles_bbox(area_bounds, args.minzoom)
     log(f"DEM tiles {bbox[0]}..{bbox[2]} E, {bbox[1]}..{bbox[3]} N")
     source = args.source
     if source == "auto":
@@ -280,8 +305,8 @@ def build(args):
     dmr = None
     if source == "dmr5g":
         dmr = dmr_dir(root)
-        if dmr is None:
-            sys.exit("No files in data/dmr5g/. Run: node tools/czmap.mjs download-dmr")
+        if not dmr:
+            sys.exit("No chunks in data/dmr*/. Run: node tools/czmap.mjs download-dmr")
     base = base_files(source, root, bbox)
     log(f"source: {source}")
 
@@ -289,12 +314,9 @@ def build(args):
     minz, bz = args.minzoom, args.block_zoom
     if not minz <= bz <= maxz:
         sys.exit(f"--block-zoom must be between {minz} and {maxz}")
-    if dmr is not None and maxz != GRID_ZOOM:
+    if dmr and maxz != GRID_ZOOM:
         sys.exit(f"DMR 5G needs --maxzoom {GRID_ZOOM} (its grid)")
 
-    lons = [p[0] for r in rings for p in r]
-    lats = [p[1] for r in rings for p in r]
-    area_bounds = (min(lons), min(lats), max(lons), max(lats))
     align = 2 ** (maxz - minz)
     x0, y0, x1, y1 = tile_range(area_bounds, maxz)
     # Align the grid to whole tiles at min zoom, so 2 x 2 averaging works.
@@ -322,6 +344,7 @@ def build(args):
     bnx, bny = nx // n, ny // n
     bx0, by0 = x0 // n, y0 // n
     jobs = []
+    outside = []  # blocks that only the tiles of the low zooms show
     for j in range(bny):
         for i in range(bnx):
             k = keep[j * n : (j + 1) * n, i * n : (i + 1) * n]
@@ -329,6 +352,8 @@ def build(args):
                 jobs.append(
                     (bx0 + i, by0 + j, k, base, dmr, maxz, bz, args.step, args.format)
                 )
+            else:
+                outside.append((bx0 + i, by0 + j, base, bz))
     log(f"{len(jobs)} blocks of {n} x {n} tiles (z{bz})")
 
     started = time.time()
@@ -347,6 +372,12 @@ def build(args):
                 f"block {done}/{len(jobs)}: {len(block_tiles)} tiles "
                 f"({time.time() - started:.0f} s)"
             )
+        for bx, by, heights in pool.map(coarse_block, outside):
+            i, j = bx - bx0, by - by0
+            level[
+                j * TILE_SIZE : (j + 1) * TILE_SIZE, i * TILE_SIZE : (i + 1) * TILE_SIZE
+            ] = heights
+    log(f"{len(outside)} blocks around the area for z{minz}-z{bz - 1}")
 
     # Zooms below the block zoom, from the block results.
     level_keep = keep.reshape(bny, n, bnx, n).any(axis=(1, 3))
@@ -389,7 +420,7 @@ def build(args):
             {
                 "name": "Czech Tourist Map - relief",
                 "description": "Elevation in Terrarium encoding for hillshading",
-                "attribution": ATTRIBUTION[source],
+                "attribution": args.attribution or ATTRIBUTION[source],
                 "source": source,
                 "encoding": "terrarium",
                 "step": args.step,
@@ -422,6 +453,9 @@ def main():
         help="whole-degree DEM tiles: lon0,lat0,lon1,lat1 (default: from --poly)",
     )
     parser.add_argument("--minzoom", type=int, default=6)
+    parser.add_argument(
+        "--attribution", default=None, help="attribution text (default: from source)"
+    )
     parser.add_argument(
         "--maxzoom", type=int, default=None, help="default: 13 for dmr5g, else 12"
     )

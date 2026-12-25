@@ -12,13 +12,14 @@ All documentation, code, and comments must be written in **plain technical Engli
 - `tiles/` — Planetiler profiles (Java 21, Maven). `BaseProfile` → `base.pmtiles`, `RoutesProfile` → `routes.pmtiles`.
 - `relief/build_relief.py` — DTM → `relief.pmtiles` (Terrarium WebP, zoom 13).
 - `relief/build_contours.py` — DTM → `data/contours/<part>.gpkg`; Planetiler profile `contours` → `contours.pmtiles`.
-- `relief/fetch_dmr5g.py` — ČÚZK DMR 5G (terrain of Czechia) → `data/dmr5g/` (`czmap download-dmr`, ADR 0008).
-  Relief and contours are built locally and uploaded by hand to `terrain/<part>/` in the bucket; the workflow
-  copies them into each release (`czmap fetch-terrain`) and builds only `base` and `routes`.
+- `relief/fetch_*.py` — national terrain models (CZ DMR 5G, SK DMR 3.5, AT BEV ALS) → `data/dmr*/`
+  (`czmap download-dmr`, ADR 0008, 0009).
+- `tools/images.mjs` — heights, relief and contours in OCI images (ghcr.io), pinned in `regions/images.json`
+  (ADR 0010). `terrain.yml` builds the images; `maps.yml` copies relief and contours from them into each release
+  (`czmap fetch-terrain`) and builds only `base` and `routes`.
 - `regions/` — countries and parts. A part is one OSM extract; its files are in `dist/<part>/`.
   `dist/regions.json` is the tile index; `viewer/tiles.js` routes `tiles://` tiles to the part files (ADR 0004).
-- `terrain/sonny/` — Sonny's LiDAR DTM tiles of the map area (Git LFS), used outside Czechia. Do not add tiles outside the map area
-  without asking: the LFS download quota is 10 GiB per month.
+- `relief/fetch_sonny.py` — Sonny's LiDAR DTM around the countries → `data/sonny/europe/` (`czmap download-sonny`).
 - `style/` — MapLibre style as JS modules. `style/index.mjs` exports `buildStyle({ variant })`.
   There are two maps: `tourist` (Turistická, default) and `topo` (Topografická, inspired by ČÚZK ZTM10).
   Their themes (colours, widths, labels) are in `style/themes/`, see `docs/style-variants.md`.
@@ -29,7 +30,7 @@ All documentation, code, and comments must be written in **plain technical Engli
 - `tools/czmap.mjs` — the only entry point for build, serve, render, release.
 - `tools/publish-r2.sh` — uploads a release to Cloudflare R2 and switches `latest.json` (docs/publishing.md, ADR 0005).
   `latest.json` is read by the web and the mobile app: keep its format backwards compatible, or raise `schema`.
-- `.github/workflows/` — `check.yml` for pull requests, `maps.yml` builds and publishes monthly.
+- `.github/workflows/` — `check.yml` for pull requests, `maps.yml` builds and publishes monthly, `terrain.yml` builds the terrain images on demand.
 
 The tile schema is in `docs/tile-schema.md`. Update it when you change a profile.
 Architecture decisions are in `docs/adr/`. Add a new ADR when you change a tool or language.

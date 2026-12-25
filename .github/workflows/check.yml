@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # No LFS here: the terrain tiles are not needed and would use the LFS quota.
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4

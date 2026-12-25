@@ -31,10 +31,14 @@ export { THEMES, DEFAULT_THEME };
 
 const ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
 
-// Relief and contours: ČÚZK DMR 5G in Czechia, Sonny's LiDAR DTM outside (relief/dem_sources.py).
+// Relief and contours: national models (ČÚZK, ÚGKK SR, BEV), Sonny's LiDAR DTM and Copernicus around them
+// (relief/dem_sources.py, ADR 0009).
 const TERRAIN_ATTRIBUTION = [
   '<a href="https://sonny.4lima.de/">© Sonny’s LiDAR DTM</a>',
   '<a href="https://geoportal.cuzk.gov.cz/">© ČÚZK</a>',
+  '<a href="https://www.skgeodesy.sk/">© ÚGKK SR</a>',
+  '<a href="https://data.bev.gv.at/">© BEV</a>',
+  '<a href="https://dataspace.copernicus.eu/">© Copernicus DEM</a>',
 ].join(' ');
 
 /**

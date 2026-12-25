@@ -1,6 +1,6 @@
 # ADR 0003: Terrain data from Sonny's LiDAR DTM; contours as vector tiles
 
-- Status: Accepted; in Czechia replaced by ČÚZK DMR 5G (ADR 0008)
+- Status: Accepted; in Czechia replaced by ČÚZK DMR 5G (ADR 0008); storage in Git LFS is replaced by ADR 0010
 - Date: 2026-10-19
 
 ## Context

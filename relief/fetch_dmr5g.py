@@ -117,13 +117,8 @@ def request(cx, cy, attempts=5):
             time.sleep(10 * attempt)
 
 
-def fetch(job):
-    """Download one chunk. Returns 'skip', 'empty' (only no data) or 'ok'."""
-    folder, cx, cy, force = job
-    path = dmr_path(folder, cx, cy)
-    if path.exists() and not force:
-        return "skip"
-    heights = request(cx, cy)
+def write_chunk(path, cx, cy, heights, label):
+    """Write the heights (float32, NaN = no data) of a chunk. Returns 'ok' or 'empty'."""
     valid = ~np.isnan(heights)
     values = np.where(valid, np.round(heights / DMR_SCALE), DMR_NODATA).astype(np.int16)
     tmp = path.with_suffix(".part")
@@ -146,9 +141,18 @@ def fetch(job):
     ) as dst:
         dst.write(values, 1)
         dst.scales = (DMR_SCALE,)
-        dst.update_tags(source="ČÚZK DMR 5G", unit="decimetre")
+        dst.update_tags(source=label, unit="decimetre")
     tmp.replace(path)
     return "ok" if valid.any() else "empty"
+
+
+def fetch(job):
+    """Download one chunk. Returns 'skip', 'empty' (only no data) or 'ok'."""
+    folder, cx, cy, force = job
+    path = dmr_path(folder, cx, cy)
+    if path.exists() and not force:
+        return "skip"
+    return write_chunk(path, cx, cy, request(cx, cy), "ČÚZK DMR 5G")
 
 
 def main():

@@ -1,0 +1,227 @@
+# Build relief and contours of the selected countries and store them as OCI images in ghcr.io
+# (docs/publishing.md "Terrain images", ADR 0010). At the end it opens a pull request with the new
+# versions in regions/images.json. The monthly build (maps.yml) uses the versions on main.
+name: Build terrain
+
+on:
+  workflow_dispatch:
+    inputs:
+      countries:
+        description: Countries, for example cz,sk,at
+        type: string
+        required: true
+      heights:
+        description: Download the national terrain models again
+        type: boolean
+        default: false
+      europe:
+        description: Download Sonny's tiles around the countries again
+        type: boolean
+        default: false
+
+concurrency:
+  group: terrain
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      terrain: ${{ steps.plan.outputs.terrain }}
+      heights: ${{ steps.plan.outputs.heights }}
+      europe: ${{ steps.plan.outputs.europe }}
+    steps:
+      - uses: actions/checkout@v4
+      # Heights are downloaded when asked, or when there is no image yet.
+      - id: plan
+        env:
+          COUNTRIES: ${{ inputs.countries }}
+          AGAIN: ${{ inputs.heights }}
+          EUROPE: ${{ inputs.europe }}
+        run: |
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            const known = JSON.parse(fs.readFileSync('regions/regions.json')).countries;
+            const pins = JSON.parse(fs.readFileSync('regions/images.json'));
+            const list = process.env.COUNTRIES.split(',').map((c) => c.trim()).filter(Boolean);
+            const wrong = list.filter((c) => !known.includes(c));
+            if (list.length === 0 || wrong.length > 0) {
+              throw new Error('Unknown countries: ' + wrong + '. Known: ' + known);
+            }
+            const europe = process.env.EUROPE === 'true' || !pins['heights-europe'];
+            const heights = list.filter((c) => process.env.AGAIN === 'true' || !pins['heights-' + c]);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,
+              'terrain=' + JSON.stringify(list) + '\nheights=' + JSON.stringify(heights) + '\neurope=' + europe + '\n');
+          "
+
+  europe:
+    needs: plan
+    if: needs.plan.outputs.europe == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download Sonny's tiles
+        run: node tools/czmap.mjs download-sonny
+      - name: Push the image
+        run: node tools/czmap.mjs push-image heights-europe --version "$VERSION" --pin-file pin.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pin-heights-europe
+          path: pin.json
+
+  heights:
+    needs: plan
+    if: needs.plan.outputs.heights != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        country: ${{ fromJSON(needs.plan.outputs.heights) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download the terrain model
+        run: node tools/czmap.mjs download-dmr --country ${{ matrix.country }}
+      - name: Push the image
+        run: node tools/czmap.mjs push-image heights-${{ matrix.country }} --version "$VERSION" --pin-file pin.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pin-heights-${{ matrix.country }}
+          path: pin.json
+
+  terrain:
+    needs: [plan, europe, heights]
+    # Also when "europe" or "heights" was skipped, but not when it failed.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.europe.result != 'failure'
+      && needs.heights.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        country: ${{ fromJSON(needs.plan.outputs.terrain) }}
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: tiles/pom.xml
+      - run: npm ci
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # New heights of this run, also of the neighbours.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pin-heights-*
+          path: pins
+      - name: Heights
+        run: |
+          if [ -d pins ]; then
+            find pins -name pin.json -exec node tools/czmap.mjs pin {} +
+          fi
+          node tools/czmap.mjs fetch-heights
+      - name: Build relief and contours
+        run: node tools/czmap.mjs build relief contours --country ${{ matrix.country }}
+      # Fails when a file is over 500 MB.
+      - name: Check sizes
+        shell: bash # with pipefail
+        run: node tools/czmap.mjs info --country ${{ matrix.country }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Push the image
+        run: node tools/czmap.mjs push-image terrain-${{ matrix.country }} --version "$VERSION" --pin-file pin.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pin-terrain-${{ matrix.country }}
+          path: pin.json
+
+  pin:
+    needs: terrain
+    # Countries that were built are kept when another one failed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pin-*
+          path: ${{ runner.temp }}/pins
+      - name: Open a pull request with the new versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNTRIES: ${{ inputs.countries }}
+        run: |
+          mapfile -t files < <(find "$RUNNER_TEMP/pins" -name pin.json 2>/dev/null)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "Nothing was built."
+            exit 0
+          fi
+          node tools/czmap.mjs pin "${files[@]}"
+          branch="terrain/$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "chore(terrain): new terrain images ($COUNTRIES)" regions/images.json
+          git push origin "$branch"
+          # Needs Settings > Actions > General > "Allow GitHub Actions to create pull requests".
+          if ! gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "chore(terrain): new terrain images ($COUNTRIES)" \
+            --body "Built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; then
+            echo "::warning::Pull request not created, open it here: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...$branch"
+          fi

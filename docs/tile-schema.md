@@ -52,7 +52,7 @@ One way can carry several hiking colours. Each colour is one feature. `count` is
 
 ## contours.pmtiles
 
-Contour lines from ČÚZK DMR 5G (grid of about 12 m; Sonny's 1" DTM outside Czechia), via
+Contour lines from the national terrain models (CZ, SK, AT; grid of about 12 m) and Sonny's 1" DTM elsewhere, via
 `data/contours/<part>.gpkg` (see ADR 0008).
 
 | Layer | Geometry | Attributes | Min zoom |
@@ -64,8 +64,8 @@ and the 1 m steps of the HGT values. Short closed loops (noise) are dropped.
 
 ## relief.pmtiles
 
-- Source: ČÚZK DMR 5G (`data/dmr5g/`, `czmap download-dmr`) in Czechia; Sonny's LiDAR DTM 1" (`terrain/sonny/`,
-  `data/sonny/`) outside; Copernicus DEM GLO-30 where Sonny has no tiles. See ADR 0008.
+- Source: national terrain models (`data/dmr*/`, `czmap download-dmr`) in CZ, SK and AT; Sonny's LiDAR DTM 1" (`data/sonny/`,
+  `czmap download-sonny`) outside; Copernicus DEM GLO-30 where Sonny has no tiles. See ADR 0008, 0009.
 - Grid: Web Mercator, 256 px tiles at zoom 13, about 12 m per pixel in Czechia (`relief/dem_sources.py`).
 - Encoding: [Terrarium](https://github.com/tilezen/joerd/blob/master/docs/formats.md#terrarium):
   `height = R * 256 + G + B / 256 - 32768`
