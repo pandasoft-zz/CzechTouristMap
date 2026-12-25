@@ -55,7 +55,8 @@ def find_sonny(data_dir):
     for path in paths:
         if path.suffix.lower() == ".hgt":
             names = [(path.name, str(path))]
-        elif path.suffix.lower() == ".zip":
+        elif path.suffix.lower() == ".zip" and zipfile.is_zipfile(path):
+            # Without git lfs pull the files in the repository are only text pointers.
             with zipfile.ZipFile(path) as z:
                 names = [
                     (Path(n).name, f"/vsizip/{path.resolve().as_posix()}/{n}")
@@ -168,9 +169,7 @@ def read_heights(px, py, width, height, base_files=(), dmr=None, zoom=GRID_ZOOM)
         ax1 = min(px + width, x0 + DMR_CHUNK)
         ay1 = min(py + height, y0 + DMR_CHUNK)
         with rasterio.open(path) as src:
-            data = src.read(
-                1, window=Window(ax0 - x0, ay0 - y0, ax1 - ax0, ay1 - ay0)
-            )
+            data = src.read(1, window=Window(ax0 - x0, ay0 - y0, ax1 - ax0, ay1 - ay0))
         valid = data != DMR_NODATA
         target = heights[ay0 - py : ay1 - py, ax0 - px : ax1 - px]
         target[valid] = data[valid] * DMR_SCALE

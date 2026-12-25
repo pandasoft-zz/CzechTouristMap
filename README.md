@@ -8,8 +8,8 @@ The map has no POIs. It has five layer groups:
 | Group | Content | Data |
 |---|---|---|
 | Base map (`base`) | land cover, water, roads, railways, buildings, boundaries, names | `base.pmtiles` (OpenStreetMap) |
-| Relief (`relief`) | multi-directional hillshading ("plastic" look) | `relief.pmtiles` (Sonny's LiDAR DTM) |
-| Contours (`contours`) | contour lines every 10 m, labels on 50 m lines | `contours.pmtiles` (Sonny's LiDAR DTM) |
+| Relief (`relief`) | multi-directional hillshading ("plastic" look) | `relief.pmtiles` (national terrain models, Sonny's LiDAR DTM) |
+| Contours (`contours`) | contour lines every 10 m, labels on 50 m lines | `contours.pmtiles` (national terrain models, Sonny's LiDAR DTM) |
 | Hiking routes (`hiking`) | KČT marked trails in red, blue, green, yellow | `routes.pmtiles` (OpenStreetMap) |
 | Cycling routes (`cycling`) | cycling routes with route numbers | `routes.pmtiles` (OpenStreetMap) |
 
@@ -29,6 +29,10 @@ npm install
 ```
 
 ## Terrain data
+
+Quick way, when the images exist: `node tools/czmap.mjs fetch-terrain` gets finished relief and contours, and
+`fetch-heights` gets all heights for your own build ([docs/publishing.md](docs/publishing.md), "Terrain images").
+The rest of this section is for a build from the original sources.
 
 In Czechia relief and contours use **ČÚZK DMR 5G** (airborne laser scanning, CC BY 4.0) on a grid of about
 12 m. Download it once (about 350 MB on disk, about 10 GB of transfer, 11 minutes) into `data/dmr5g/`:
@@ -61,7 +65,9 @@ All tasks use one CLI: `node tools/czmap.mjs <command>` (or `npx czmap <command>
 |---|---|
 | `download` | Download the OSM extract of the Czech Republic to `data/` |
 | `download-dmr` | Download national terrain models (CZ DMR 5G, SK DMR 3.5, AT BEV ALS) to `data/dmr*/` |
-| `fetch-terrain` | Download relief and contours from the bucket to `dist/<part>/` (used by CI) |
+| `fetch-terrain` | Get relief and contours from the terrain images into `dist/<part>/` (needs Docker) |
+| `fetch-heights` | Get the heights for relief builds from the images into `data/` |
+| `push-image <name>` | Store local heights or relief and contours as an image, see [docs/publishing.md](docs/publishing.md) |
 | `build all` | Build all sets (`base`, `routes`, `relief`, `contours`) of all parts into `dist/<part>/` |
 | `build base routes` | Build only some sets |
 | `build all --country cz` | Build only the parts of one country (`--part ID` for one part) |

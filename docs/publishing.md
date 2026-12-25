@@ -2,16 +2,14 @@
 
 The map is hosted on Cloudflare R2 at `https://maps.gotrasio.cz` (see ADR 0005).
 GitHub Actions (`.github/workflows/maps.yml`) builds and uploads it once a month and on demand.
-The workflow builds `base` and `routes` from OSM. Relief and contours come from the terrain model: they are
-built locally and uploaded by hand to `terrain/<part>/` in the bucket, and the workflow copies them into each
-release (ADR 0008, see "Update relief and contours").
+The workflow builds `base` and `routes` from OSM. Relief and contours do not change with OSM. Another workflow
+(`terrain.yml`) builds them and stores them as OCI images in ghcr.io (ADR 0010, see "Terrain images"). The
+monthly workflow copies them from the images into each release.
 
 ## Layout in the bucket
 
 ```
 latest.json                      catalog of the live version (short cache: 5 min)
-terrain/<part>/relief.pmtiles    relief and contours, uploaded by hand; the workflow copies them into
-terrain/<part>/contours.pmtiles  every release. Not for clients: use the URLs from latest.json
 map.js                           loader for web pages (short cache: 5 min)
 lib/maplibre-gl@<v>/             MapLibre and PMTiles for the loader, folder per library version
 lib/pmtiles@<v>/pmtiles.js
@@ -31,8 +29,8 @@ v/<version>/                     one folder per release, never changed after upl
 
 R2 has no symlinks. The switch is the upload of one small file:
 
-1. `czmap fetch-terrain` (relief and contours from `terrain/<part>/` in the bucket; without them from the
-   live release) and `czmap build base routes`: all PMTiles in `dist/<part>/`, and `dist/regions.json`.
+1. `czmap fetch-terrain` (relief and contours from the images in `regions/images.json`; a country without
+   an image from the live release) and `czmap build base routes`: all PMTiles in `dist/<part>/`, and `dist/regions.json`.
 2. `czmap info`: fails when a file is over 500 MB or all files are over 10 GB.
 3. `czmap release --base-url https://maps.gotrasio.cz`: writes `dist/latest.json` and the styles
    with URLs into `v/<version>/`.
@@ -203,27 +201,49 @@ Without the secrets the workflow builds and checks the map but does not upload.
 
 - 500 MB per file: Cloudflare caches files up to 512 MB (free plan).
 - 10 GB in the bucket (R2 free). Two versions are kept, so one release may use up to 5 GB.
-- Git LFS: the workflow does not check out the terrain tiles. Only local relief builds need them.
+- Git LFS: the workflows do not check out the terrain tiles in `terrain/sonny/`.
 
-## Update relief and contours
+## Terrain images
 
-Needed when the terrain data or the builders change. Relief and contours do not change with OSM, so the
-monthly workflow does not build them.
+`regions/images.json` pins every image by version and digest. A commit always gives the same terrain, and
+`git revert` brings the old one back.
 
-1. Build them locally and check the sizes:
-   ```
-   node tools/czmap.mjs download-dmr      # once: ČÚZK DMR 5G into data/dmr5g/ (about 350 MB)
-   node tools/czmap.mjs build relief contours
-   node tools/czmap.mjs info
-   ```
-2. Look at the result in the viewer (`czmap serve`) and render a few places.
-3. Cloudflare dashboard → R2 → the bucket → folder `terrain/cz/` → upload `dist/cz/relief.pmtiles` and
-   `dist/cz/contours.pmtiles`. Keep the file names; the upload replaces the old files.
-4. GitHub → Actions → *Build and publish maps* → *Run workflow*. The log of the step "Relief and contours"
-   says where the files came from. Apps download them again only when their content changed.
+| Image | Content (`/data` in the image) | Used by |
+|---|---|---|
+| `heights-europe` | Sonny's DTM tiles, 42–55° N, 5–25° E | `terrain.yml`, local builds |
+| `heights-<country>` | height chunks of the national terrain model | `terrain.yml`, local builds |
+| `terrain-<country>` | `<part>/relief.pmtiles`, `<part>/contours.pmtiles` | `maps.yml` |
 
-The workflow reads `terrain/` through the S3 API, not through the public URL, so the CDN cache does not
-give it an older copy.
+Heights are separate, because a relief also reads the heights of the neighbour countries, and because a change
+of the builders does not need the sources again.
+
+### Update relief and contours
+
+Needed when the terrain data or the builders change.
+
+1. GitHub → Actions → *Build terrain* → *Run workflow*. `countries`: for example `cz,sk,at`. Tick `heights` to
+   download the national terrain models again; a country without a heights image is always downloaded.
+2. The workflow opens a pull request with the new versions. Check it: `node tools/czmap.mjs fetch-terrain --force`
+   on its branch, then `czmap serve`.
+3. Merge it. The next *Build and publish maps* uses the new files. Apps download them again only when their
+   content changed.
+
+The same on your computer (needs `docker login ghcr.io` with a token that has `write:packages`):
+
+```
+node tools/czmap.mjs fetch-heights
+node tools/czmap.mjs build relief contours --country sk
+node tools/czmap.mjs push-image terrain-sk
+```
+
+### Setup (once, by hand)
+
+1. `heights-europe`: Sonny's tiles are on Google Drive, so the workflow cannot download them. Put them into
+   `data/sonny/` (see `terrain/README.md`), run `node tools/czmap.mjs push-image heights-europe` (about 1.7 GB) and commit
+   `regions/images.json`. In the settings of the package, give this repository access (*Manage Actions access*).
+2. Settings → Actions → General → *Allow GitHub Actions to create and approve pull requests*. Without it the
+   workflow only pushes the branch and prints a link.
+3. New packages are private. Make them public (package settings), so everybody can build the map.
 
 ## Manual release
 

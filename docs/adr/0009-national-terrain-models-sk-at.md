@@ -1,6 +1,6 @@
 # ADR 0009: National terrain models for Slovakia and Austria
 
-- Status: Accepted
+- Status: Accepted; the upload by hand is replaced by ADR 0010
 - Date: 2026-12-24
 - Changes: ADR 0008 (more countries than Czechia use a national model)
 

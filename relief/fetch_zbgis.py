@@ -88,7 +88,11 @@ def main():
         log(f"{src.crs}, {src.res}, nodata {src.nodata}, {src.dtypes[0]}")
         for i, (cx, cy) in enumerate(todo, 1):
             result = write_chunk(
-                dmr_path(folder, cx, cy), cx, cy, chunk_heights(src, cx, cy), "ZBGIS DMR 3.5"
+                dmr_path(folder, cx, cy),
+                cx,
+                cy,
+                chunk_heights(src, cx, cy),
+                "ZBGIS DMR 3.5",
             )
             counts[result] += 1
             if i % 20 == 0:

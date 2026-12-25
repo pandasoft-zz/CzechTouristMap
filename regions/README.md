@@ -43,6 +43,9 @@ Split a country into several parts when a file gets bigger.
 
 1. Create `regions/<country>/country.json` (and `parts/` for a large country).
 2. Add the country to `regions.json`.
-3. Add the terrain tiles of the area to `terrain/sonny/` (see `terrain/README.md`).
-4. Build: `node tools/czmap.mjs build all --country <country>`.
-5. Borders need no extra step: the viewer merges the tiles of neighbour parts (ADR 0004).
+3. Terrain: Sonny's tiles for 42–55° N, 5–25° E are in the image `heights-europe`. For a better model write a
+   fetch script in `relief/` and add it to `NATIONAL` in `tools/images.mjs`. Without one the workflow
+   *Build terrain* does not know the country yet.
+4. Build: `node tools/czmap.mjs fetch-heights`, then `node tools/czmap.mjs build all --country <country>`.
+5. Run the workflow *Build terrain* for the country before the next release (docs/publishing.md).
+6. Borders need no extra step: the viewer merges the tiles of neighbour parts (ADR 0004).

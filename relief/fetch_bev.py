@@ -64,11 +64,19 @@ def chunk_heights(cx, cy):
     dst_transform = from_bounds(x0, y1 - size, x0 + size, y1, px, px)
     heights = np.full((px, px), np.nan, dtype=np.float32)
     # The chunk in EPSG:3035 (with a margin for the reprojection).
-    w, s, e, n = transform_bounds("EPSG:3857", "EPSG:3035", x0, y1 - size, x0 + size, y1)
+    w, s, e, n = transform_bounds(
+        "EPSG:3857", "EPSG:3035", x0, y1 - size, x0 + size, y1
+    )
     w, s, e, n = w - 200, s - 200, e + 200, n + 200
     res = size / px * math.cos(math.radians(48))  # about the real size of a pixel
-    for te in range(int(w // TILE_SIZE) * TILE_SIZE, int(e // TILE_SIZE) * TILE_SIZE + 1, TILE_SIZE):
-        for tn in range(int(s // TILE_SIZE) * TILE_SIZE, int(n // TILE_SIZE) * TILE_SIZE + 1, TILE_SIZE):
+    for te in range(
+        int(w // TILE_SIZE) * TILE_SIZE, int(e // TILE_SIZE) * TILE_SIZE + 1, TILE_SIZE
+    ):
+        for tn in range(
+            int(s // TILE_SIZE) * TILE_SIZE,
+            int(n // TILE_SIZE) * TILE_SIZE + 1,
+            TILE_SIZE,
+        ):
             url = tile_url(te, tn)
             if not tile_exists(url):
                 continue
@@ -77,10 +85,21 @@ def chunk_heights(cx, cy):
                 right, top = min(e, src.bounds.right), min(n, src.bounds.top)
                 if left >= right or bottom >= top:
                     continue
-                window = window_from_bounds(left, bottom, right, top, src.transform).round_offsets().round_lengths()
-                out_shape = (max(1, round((top - bottom) / res)), max(1, round((right - left) / res)))
-                data = src.read(1, window=window, out_shape=out_shape, resampling=Resampling.average)
-                src_transform = from_bounds(left, bottom, right, top, out_shape[1], out_shape[0])
+                window = (
+                    window_from_bounds(left, bottom, right, top, src.transform)
+                    .round_offsets()
+                    .round_lengths()
+                )
+                out_shape = (
+                    max(1, round((top - bottom) / res)),
+                    max(1, round((right - left) / res)),
+                )
+                data = src.read(
+                    1, window=window, out_shape=out_shape, resampling=Resampling.average
+                )
+                src_transform = from_bounds(
+                    left, bottom, right, top, out_shape[1], out_shape[0]
+                )
             data = data.astype(np.float32)
             data[data <= -1000] = np.nan
             reproject(
@@ -131,7 +150,9 @@ def main():
     folder = Path(args.data_dir) / "dmr-at"
     folder.mkdir(parents=True, exist_ok=True)
     chunks = chunks_in_area(read_poly(Path(args.poly)))
-    todo = sum(1 for cx, cy in chunks if args.force or not dmr_path(folder, cx, cy).exists())
+    todo = sum(
+        1 for cx, cy in chunks if args.force or not dmr_path(folder, cx, cy).exists()
+    )
     log(f"{len(chunks)} chunks touch the area, {todo} to build")
     started = time.time()
     counts = {"ok": 0, "empty": 0, "skip": 0}

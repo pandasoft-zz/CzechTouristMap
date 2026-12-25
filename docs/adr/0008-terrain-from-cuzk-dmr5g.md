@@ -1,6 +1,6 @@
 # ADR 0008: Terrain of Czechia from ČÚZK DMR 5G; relief and contours built locally
 
-- Status: Accepted
+- Status: Accepted; the upload by hand is replaced by ADR 0010
 - Date: 2026-12-08
 - Changes: ADR 0003 (Sonny stays for areas outside Czechia)
 

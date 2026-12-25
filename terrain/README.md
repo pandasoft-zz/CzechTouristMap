@@ -8,7 +8,7 @@ needs no manual download. In Czechia the builders use ČÚZK DMR 5G from `data/d
   files. Licence: CC BY 4.0, attribution "Sonny (sonny.4lima.de)". For Czechia the source is ČÚZK DMR 4G
   (CC BY 4.0). `_Readme-Czechia.txt` and `_Datasources.txt` are Sonny's notes on the sources.
 - The zip files are stored with **Git LFS** (`.gitattributes`). After cloning run `git lfs pull`.
-  The monthly workflow does not need them: it takes relief and contours from the bucket.
+  The monthly workflow does not need them: it takes relief and contours from images (ADR 0010).
 
 ## Which tiles
 
