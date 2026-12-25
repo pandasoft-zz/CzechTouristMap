@@ -9,6 +9,7 @@ with the area of their zoom 6 tiles. Files that are already there are kept.
 """
 
 import argparse
+import http.client
 import re
 import sys
 import time
@@ -42,7 +43,7 @@ def get(url):
         try:
             with urllib.request.urlopen(url, timeout=120) as response:
                 return response.read()
-        except OSError as err:
+        except (http.client.HTTPException, OSError) as err:
             if attempt == RETRIES:
                 raise
             log(f"{err}, retry {attempt}")

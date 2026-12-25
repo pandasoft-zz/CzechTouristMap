@@ -25,6 +25,7 @@ because the low bits of the height are noise for hillshading.
 """
 
 import argparse
+import http.client
 import io
 import math
 import os
@@ -86,7 +87,7 @@ def download(url, path, attempts=4):
             if err.code in (403, 404):
                 return False
             raise
-        except (urllib.error.URLError, OSError) as err:
+        except (http.client.HTTPException, OSError) as err:
             # Connection resets and timeouts: wait and try again.
             if attempt == attempts:
                 raise
