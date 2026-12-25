@@ -1,5 +1,9 @@
 {
   "heights-at": "ghcr.io/pandasoft-zz/czechtouristmap/heights-at:51816128986-1@sha256:8c9bf9a5f415fc86392218d45e4d8ce14f4df00cb98523d0b1804b095db0c5b2",
+  "heights-cz": "ghcr.io/pandasoft-zz/czechtouristmap/heights-cz:51834866202-1@sha256:4b7d3866c45be067e0a24d1c6391c31ce40de1050f5a0147d15aacc2b7db8797",
   "heights-europe": "ghcr.io/pandasoft-zz/czechtouristmap/heights-europe:51816128986-1@sha256:3594528f2c12b65f917812eb02d45ea4d0231708b08f0b1279b3f2ef61d07e59",
-  "heights-sk": "ghcr.io/pandasoft-zz/czechtouristmap/heights-sk:51816128986-1@sha256:3a5169718c5823a602e00b69717f1c8627d7df62c399d79bc7830c583c1e9712"
+  "heights-sk": "ghcr.io/pandasoft-zz/czechtouristmap/heights-sk:51816128986-1@sha256:3a5169718c5823a602e00b69717f1c8627d7df62c399d79bc7830c583c1e9712",
+  "terrain-at": "ghcr.io/pandasoft-zz/czechtouristmap/terrain-at:51834866202-1@sha256:2ae8ae6f0c97ff3b2214f36bb59ca2a8dae197ba5843630a49f917b9561aa4ea",
+  "terrain-cz": "ghcr.io/pandasoft-zz/czechtouristmap/terrain-cz:51834866202-1@sha256:839af54831e10f5ac09c4803cbb5e7a1fe470673f49a00b5e5572c9be246cd5d",
+  "terrain-sk": "ghcr.io/pandasoft-zz/czechtouristmap/terrain-sk:51834866202-1@sha256:8f99902a1925404eafdd08a0e56719f6f9bce14c8f8e3d6309abd1d6f1366039"
 }
