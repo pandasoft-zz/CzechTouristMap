@@ -32,6 +32,7 @@ Commands:
   download                Download the OSM extracts and area polygons to data/
   download-dmr            Download national terrain models (CZ: DMR 5G, SK: DMR 3.5, AT: BEV ALS) to data/dmr*/ for relief and
                           contours. Resumes when stopped
+  download-sonny          Download Sonny's DTM tiles around the countries to data/sonny/europe/ (about 1.7 GB)
   fetch-terrain           Get relief and contours into dist/<part>/ from the images in regions/images.json
                           (needs Docker). A country without an image: from the live release
         --base-url URL    Public URL of the bucket (default: $MAPS_BASE_URL)
@@ -585,6 +586,9 @@ async function main() {
       return download(parts());
     case 'download-dmr':
       return downloadDmr(parts());
+    case 'download-sonny':
+      ensureVenv();
+      return run(VENV_PYTHON, ['relief/fetch_sonny.py']);
     case 'fetch-terrain':
       return fetchTerrain(parts(), { baseUrl: values['base-url'] || process.env.MAPS_BASE_URL, force: values.force });
     case 'fetch-heights':

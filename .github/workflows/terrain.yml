@@ -14,6 +14,10 @@ on:
         description: Download the national terrain models again
         type: boolean
         default: false
+      europe:
+        description: Download Sonny's tiles around the countries again
+        type: boolean
+        default: false
 
 concurrency:
   group: terrain
@@ -32,13 +36,15 @@ jobs:
     outputs:
       terrain: ${{ steps.plan.outputs.terrain }}
       heights: ${{ steps.plan.outputs.heights }}
+      europe: ${{ steps.plan.outputs.europe }}
     steps:
       - uses: actions/checkout@v4
-      # Heights are downloaded when asked, or when the country has no image yet.
+      # Heights are downloaded when asked, or when there is no image yet.
       - id: plan
         env:
           COUNTRIES: ${{ inputs.countries }}
           AGAIN: ${{ inputs.heights }}
+          EUROPE: ${{ inputs.europe }}
         run: |
           node --input-type=module -e "
             import fs from 'node:fs';
@@ -49,13 +55,40 @@ jobs:
             if (list.length === 0 || wrong.length > 0) {
               throw new Error('Unknown countries: ' + wrong + '. Known: ' + known);
             }
-            if (!pins['heights-europe']) {
-              throw new Error('regions/images.json has no heights-europe (docs/publishing.md, Terrain images)');
-            }
+            const europe = process.env.EUROPE === 'true' || !pins['heights-europe'];
             const heights = list.filter((c) => process.env.AGAIN === 'true' || !pins['heights-' + c]);
             fs.appendFileSync(process.env.GITHUB_OUTPUT,
-              'terrain=' + JSON.stringify(list) + '\nheights=' + JSON.stringify(heights) + '\n');
+              'terrain=' + JSON.stringify(list) + '\nheights=' + JSON.stringify(heights) + '\neurope=' + europe + '\n');
           "
+
+  europe:
+    needs: plan
+    if: needs.plan.outputs.europe == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download Sonny's tiles
+        run: node tools/czmap.mjs download-sonny
+      - name: Push the image
+        run: node tools/czmap.mjs push-image heights-europe --version "$VERSION" --pin-file pin.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pin-heights-europe
+          path: pin.json
 
   heights:
     needs: plan
@@ -91,9 +124,10 @@ jobs:
           path: pin.json
 
   terrain:
-    needs: [plan, heights]
-    # Also when "heights" was skipped, but not when it failed.
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.heights.result != 'failure' }}
+    needs: [plan, europe, heights]
+    # Also when "europe" or "heights" was skipped, but not when it failed.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.europe.result != 'failure'
+      && needs.heights.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     permissions:

@@ -19,9 +19,8 @@ const SOURCE = 'https://github.com/pandasoft-zz/CzechTouristMap';
 
 export const TERRAIN_SETS = ['relief', 'contours'];
 
-// Sonny tiles in heights-europe (degrees, south-west corners): all countries of the map and the
-// planned ones, with the area of their zoom 6 tiles.
-const EUROPE = { west: 5, east: 25, south: 42, north: 55 };
+// Sonny's tiles for the land around the countries (relief/fetch_sonny.py).
+const EUROPE_DIR = path.join(DATA, 'sonny/europe');
 
 /** National terrain models: fetch script and folder of the height chunks (ADR 0008, 0009). */
 export const NATIONAL = {
@@ -54,36 +53,17 @@ export function writePins(pins) {
   fs.writeFileSync(PINS, `${JSON.stringify(Object.fromEntries(all), null, 2)}\n`);
 }
 
-// Like find_sonny in relief/dem_sources.py: terrain/sonny/ first, then data/sonny/.
-function europeFiles() {
-  const files = new Map();
-  for (const root of [path.join(ROOT, 'terrain/sonny'), path.join(DATA, 'sonny')]) {
-    for (const file of fs.existsSync(root) ? fs.readdirSync(root, { recursive: true }).sort() : []) {
-      const m = /^N(\d{2})E(\d{3})\.zip$/.exec(path.basename(file));
-      const [lat, lon] = m ? [Number(m[1]), Number(m[2])] : [];
-      if (!m || lat < EUROPE.south || lat >= EUROPE.north || lon < EUROPE.west || lon >= EUROPE.east) {
-        continue;
-      }
-      // A file of Git LFS that was not pulled is a small text file.
-      if (!files.has(m[0]) && fs.statSync(path.join(root, file)).size > 1000) {
-        files.set(m[0], path.join(root, file));
-      }
-    }
-  }
-  return files;
-}
-
 // Content of an image: [[path in /data, file on disk]].
 function imageFiles(name) {
   const [kind, id] = name.split('-');
+  const folder = (dir, pattern) => (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+    .filter((f) => pattern.test(f)).map((f) => [f, path.join(dir, f)]);
   if (name === 'heights-europe') {
-    return [...europeFiles()];
+    return folder(EUROPE_DIR, /^N\d{2}E\d{3}\.zip$/);
   }
   const country = loadCountries().find((c) => c.id === id);
   if (kind === 'heights' && country && NATIONAL[id]) {
-    const dir = path.join(DATA, NATIONAL[id].dir);
-    const chunks = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^\d+_\d+\.tif$/.test(f)) : [];
-    return chunks.map((f) => [f, path.join(dir, f)]);
+    return folder(path.join(DATA, NATIONAL[id].dir), /^\d+_\d+\.tif$/);
   }
   if (kind === 'terrain' && country) {
     return country.parts.flatMap((part) => TERRAIN_SETS.map((set) => {
@@ -181,7 +161,7 @@ export function pullTerrain(country, parts, { force }) {
 /** Heights of all countries (a relief also needs its neighbours) and Sonny's tiles into data/. */
 export function pullHeights({ force }) {
   const pins = readPins();
-  const targets = [['heights-europe', path.join(DATA, 'sonny/europe')],
+  const targets = [['heights-europe', EUROPE_DIR],
     ...loadCountries().filter((c) => NATIONAL[c.id])
       .map((c) => [`heights-${c.id}`, path.join(DATA, NATIONAL[c.id].dir)])];
   for (const [name, dir] of targets) {

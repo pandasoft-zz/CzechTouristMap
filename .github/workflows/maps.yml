@@ -47,7 +47,6 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      # No LFS: the terrain tiles in terrain/sonny/ are only for local builds.
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4

@@ -16,9 +16,6 @@ from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
 from rasterio.windows import Window
 
-# Sonny's tiles in the repository (Git LFS). They win over downloads in data/sonny/.
-REPO_SONNY = Path(__file__).resolve().parent.parent / "terrain" / "sonny"
-
 NAME = re.compile(r"([NS])(\d{2})_?(?:00_)?([EW])(\d{3})", re.IGNORECASE)
 
 WORLD = 20037508.342789244  # half of the Web Mercator world width in metres
@@ -44,19 +41,13 @@ def tile_key(name):
 def find_sonny(data_dir):
     """Map (lat, lon) -> GDAL path for every HGT file (also inside zip files).
 
-    Searches terrain/sonny/ (in the repository) first, then <data_dir>/sonny/.
+    Searches <data_dir>/sonny/ with its subfolders (fetch_sonny.py).
     """
     files = {}
-    paths = [
-        p
-        for root in (REPO_SONNY, Path(data_dir) / "sonny")
-        for p in sorted(root.rglob("*"))
-    ]
-    for path in paths:
+    for path in sorted((Path(data_dir) / "sonny").rglob("*")):
         if path.suffix.lower() == ".hgt":
             names = [(path.name, str(path))]
-        elif path.suffix.lower() == ".zip" and zipfile.is_zipfile(path):
-            # Without git lfs pull the files in the repository are only text pointers.
+        elif path.suffix.lower() == ".zip":
             with zipfile.ZipFile(path) as z:
                 names = [
                     (Path(n).name, f"/vsizip/{path.resolve().as_posix()}/{n}")

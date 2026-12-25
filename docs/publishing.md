@@ -201,7 +201,6 @@ Without the secrets the workflow builds and checks the map but does not upload.
 
 - 500 MB per file: Cloudflare caches files up to 512 MB (free plan).
 - 10 GB in the bucket (R2 free). Two versions are kept, so one release may use up to 5 GB.
-- Git LFS: the workflows do not check out the terrain tiles in `terrain/sonny/`.
 
 ## Terrain images
 
@@ -210,7 +209,7 @@ Without the secrets the workflow builds and checks the map but does not upload.
 
 | Image | Content (`/data` in the image) | Used by |
 |---|---|---|
-| `heights-europe` | Sonny's DTM tiles, 42–55° N, 5–25° E | `terrain.yml`, local builds |
+| `heights-europe` | Sonny's DTM tiles, 42–55° N, 5–25° E (`relief/fetch_sonny.py`) | `terrain.yml`, local builds |
 | `heights-<country>` | height chunks of the national terrain model | `terrain.yml`, local builds |
 | `terrain-<country>` | `<part>/relief.pmtiles`, `<part>/contours.pmtiles` | `maps.yml` |
 
@@ -222,7 +221,8 @@ of the builders does not need the sources again.
 Needed when the terrain data or the builders change.
 
 1. GitHub → Actions → *Build terrain* → *Run workflow*. `countries`: for example `cz,sk,at`. Tick `heights` to
-   download the national terrain models again; a country without a heights image is always downloaded.
+   download the national terrain models again; a country without a heights image is always
+   downloaded. Tick `europe` to download Sonny's tiles again.
 2. The workflow opens a pull request with the new versions. Check it: `node tools/czmap.mjs fetch-terrain --force`
    on its branch, then `czmap serve`.
 3. Merge it. The next *Build and publish maps* uses the new files. Apps download them again only when their
@@ -236,14 +236,15 @@ node tools/czmap.mjs build relief contours --country sk
 node tools/czmap.mjs push-image terrain-sk
 ```
 
-### Setup (once, by hand)
+### Setup
 
-1. `heights-europe`: Sonny's tiles are on Google Drive, so the workflow cannot download them. Put them into
-   `data/sonny/` (see `terrain/README.md`), run `node tools/czmap.mjs push-image heights-europe` (about 1.7 GB) and commit
-   `regions/images.json`. In the settings of the package, give this repository access (*Manage Actions access*).
-2. Settings → Actions → General → *Allow GitHub Actions to create and approve pull requests*. Without it the
-   workflow only pushes the branch and prints a link.
-3. New packages are private. Make them public (package settings), so everybody can build the map.
+The workflow builds everything from the public sources; nothing comes from anybody's computer. In the first run
+it also makes the images that do not exist yet. Two settings on GitHub:
+
+- Settings → Actions → General → *Allow GitHub Actions to create and approve pull requests*. Without it the
+  workflow only pushes the branch and prints a link.
+- New packages are private. The workflows can read them. Make them public (package settings), so everybody can
+  build the map from the images.
 
 ## Manual release
 

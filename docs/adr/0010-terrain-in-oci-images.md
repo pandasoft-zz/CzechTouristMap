@@ -27,5 +27,9 @@ for CZ, SK and AT. More countries are planned (Slovenia, Croatia, parts of Germa
 - No manual upload. The folder `terrain/` in the bucket can be deleted after the first release from images.
 - `fetch-terrain` needs Docker.
 - A country without an image is taken from the live release, so the monthly build works before the first images exist.
-- `heights-europe` must be pushed once from a computer with Sonny's tiles.
-- `terrain/sonny/` (Git LFS) is not needed any more when `heights-europe` exists; remove it then.
+- Sonny's tiles come from his public Google Drive folder (`relief/fetch_sonny.py`): 241 tiles, 1.7 GB, about
+  2 minutes. The script reads the web page of the folder. If Google changes the page, the script fails, but the
+  builds still have the pinned image.
+- `terrain/sonny/` and Git LFS are removed. The 32 tiles were identical with the ones on Google Drive.
+- Other models for the land around were tested at the border in the Šumava mountains: Copernicus GLO-30 (forests
+  show as bumps) and GEDTM30 (noisy in forests). Sonny's DTM fits the national models without a visible edge.

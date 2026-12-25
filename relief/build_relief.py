@@ -4,8 +4,8 @@ Source (--source):
 - dmr5g: ČÚZK DMR 5G in data/dmr5g/ (fetch_dmr5g.py), the LiDAR terrain model of
   Czechia on a grid of about 12 m. Outside Czechia Sonny's DTM fills the tiles.
   Default when data/dmr5g/ has files. Max zoom 13.
-- sonny: Sonny's LiDAR DTM of Europe, 1" HGT files in terrain/sonny/ (Git LFS) and
-  data/sonny/ (https://sonny.4lima.de, CC BY 4.0). A terrain model without trees and
+- sonny: Sonny's LiDAR DTM of Europe, 1" HGT files in data/sonny/
+  (fetch_sonny.py, https://sonny.4lima.de, CC BY 4.0). A terrain model without trees and
   buildings. Default when there is no DMR 5G. Max zoom 12.
 - copernicus: Copernicus DEM GLO-30 (public AWS bucket, about 30 m), downloaded by
   this script. A surface model: forest edges and buildings show in the shading.
@@ -277,8 +277,8 @@ def base_files(source, root, bbox):
         sonny = {key: path for key, path in find_sonny(root).items() if key in cells}
         if not sonny:
             sys.exit(
-                "No HGT files in terrain/sonny/ or data/sonny/. Run git lfs pull, "
-                "or use --source=copernicus."
+                "No HGT files in data/sonny/. "
+                "Run: node tools/czmap.mjs download-sonny"
             )
         log(f"{len(sonny)} DEM tiles from Sonny's LiDAR DTM")
     copernicus = [

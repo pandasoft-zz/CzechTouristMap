@@ -19,8 +19,7 @@ All documentation, code, and comments must be written in **plain technical Engli
   (`czmap fetch-terrain`) and builds only `base` and `routes`.
 - `regions/` — countries and parts. A part is one OSM extract; its files are in `dist/<part>/`.
   `dist/regions.json` is the tile index; `viewer/tiles.js` routes `tiles://` tiles to the part files (ADR 0004).
-- `terrain/sonny/` — Sonny's LiDAR DTM tiles of the map area (Git LFS), used outside Czechia. Do not add tiles outside the map area
-  without asking: the LFS download quota is 10 GiB per month.
+- `relief/fetch_sonny.py` — Sonny's LiDAR DTM around the countries → `data/sonny/europe/` (`czmap download-sonny`).
 - `style/` — MapLibre style as JS modules. `style/index.mjs` exports `buildStyle({ variant })`.
   There are two maps: `tourist` (Turistická, default) and `topo` (Topografická, inspired by ČÚZK ZTM10).
   Their themes (colours, widths, labels) are in `style/themes/`, see `docs/style-variants.md`.

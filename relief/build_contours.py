@@ -7,9 +7,8 @@ Source (--source):
   Czechia on a grid of about 12 m. Sonny's DTM fills the margin outside Czechia.
   Default when data/dmr5g/ has files.
 - sonny: Sonny's LiDAR DTM of Europe, 1" HGT files (https://sonny.4lima.de, CC BY 4.0).
-  It is a terrain model (no trees, no buildings). The tiles of the map area are in
-  terrain/sonny/ (Git LFS). More tiles: download *.zip into data/sonny/ (subfolders are
-  fine); Google Drive does not allow script downloads.
+  It is a terrain model (no trees, no buildings). The tiles are in
+  data/sonny/ (fetch_sonny.py).
 - copernicus: the Copernicus DSM in data/dem/ (from build_relief.py). It is a surface
   model with trees and buildings, so contours bend around forest edges. Use it only
   for tests.
@@ -194,8 +193,8 @@ def build(args):
         files = find_sonny(root)
         if not files:
             sys.exit(
-                "No HGT files in terrain/sonny/ or data/sonny/. Run git lfs pull, "
-                "or download Sonny's 1\" DTM (https://sonny.4lima.de) into data/sonny/."
+                "No HGT files in data/sonny/. "
+                "Run: node tools/czmap.mjs download-sonny"
             )
     else:
         files = find_copernicus(root / "dem")
