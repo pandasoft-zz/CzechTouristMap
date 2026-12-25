@@ -224,6 +224,8 @@ export function labelLayers(t) {
         'text-anchor': 'top',
         'text-offset': [0, 0.3],
         'text-max-width': 8,
+        // Higher peaks win. Without this a border tile merged from two parts shows the peaks of the first part.
+        'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'ele'], 0]],
       },
       paint: { ...halo, 'text-color': l.peak.color },
       metadata: group,
