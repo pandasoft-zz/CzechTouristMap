@@ -114,8 +114,19 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # "Re-run failed jobs" goes on with the files of the attempt before; a new run starts empty.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/dmr*
+          key: heights-${{ matrix.country }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: heights-${{ matrix.country }}-${{ github.run_id }}-
       - name: Download the terrain model
         run: node tools/czmap.mjs download-dmr --country ${{ matrix.country }}
+      - uses: actions/cache/save@v4
+        if: ${{ failure() || cancelled() }}
+        with:
+          path: data/dmr*
+          key: heights-${{ matrix.country }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Push the image
         run: node tools/czmap.mjs push-image heights-${{ matrix.country }} --version "$VERSION" --pin-file pin.json
       - uses: actions/upload-artifact@v4

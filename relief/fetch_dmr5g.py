@@ -16,9 +16,9 @@ interrupted download goes on where it stopped. Use --force to download again.
 """
 
 import argparse
+import http.client
 import sys
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import warnings
@@ -110,7 +110,8 @@ def request(cx, cy, attempts=5):
                 raise ValueError(f"unexpected image size {heights.shape}")
             heights[~np.isfinite(heights) | (heights < -1000)] = np.nan
             return downsample(heights, OVERSAMPLE)
-        except (urllib.error.URLError, OSError, ValueError) as err:
+        # HTTPException: the connection closed in the middle of the image.
+        except (http.client.HTTPException, OSError, ValueError) as err:
             if attempt == attempts:
                 raise
             log(f"chunk {cx}_{cy} failed ({err}), retry {attempt}/{attempts - 1}")

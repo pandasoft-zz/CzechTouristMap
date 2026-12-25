@@ -223,6 +223,8 @@ Needed when the terrain data or the builders change.
 1. GitHub → Actions → *Build terrain* → *Run workflow*. `countries`: for example `cz,sk,at`. Tick `heights` to
    download the national terrain models again; a country without a heights image is always
    downloaded. Tick `europe` to download Sonny's tiles again.
+   GitHub does not start `check` for a pull request opened by a workflow: close it and open it again.
+   If a download fails, use *Re-run failed jobs*: it goes on with the files that are already there.
 2. The workflow opens a pull request with the new versions. Check it: `node tools/czmap.mjs fetch-terrain --force`
    on its branch, then `czmap serve`.
 3. Merge it. The next *Build and publish maps* uses the new files. Apps download them again only when their
