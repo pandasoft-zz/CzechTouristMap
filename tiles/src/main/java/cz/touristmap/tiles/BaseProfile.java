@@ -101,6 +101,8 @@ public class BaseProfile implements Profile {
         Map.entry("road", new RoadClass("minor", 13, 4)),
         Map.entry("pedestrian", new RoadClass("pedestrian", 13, 3)),
         Map.entry("service", new RoadClass("service", 13, 3)),
+        // Race circuits (motor sport, karting). They keep access=no, so people see what the area is.
+        Map.entry("raceway", new RoadClass("raceway", 12, 3)),
         Map.entry("track", new RoadClass("track", 12, 2)),
         Map.entry("path", new RoadClass("path", 13, 1)),
         Map.entry("footway", new RoadClass("path", 14, 1)),
@@ -108,6 +110,13 @@ public class BaseProfile implements Profile {
         Map.entry("cycleway", new RoadClass("cycleway", 13, 1)),
         Map.entry("steps", new RoadClass("steps", 14, 1))
     );
+
+    /** Default width in metres of runways and taxiways without a usable width tag. */
+    private static final int RUNWAY_WIDTH = 30;
+    private static final int TAXIWAY_WIDTH = 15;
+
+    /** Longest platform number that is stored: "12", "A", "3B". Longer values are not numbers. */
+    private static final int MAX_STAND_REF = 3;
 
     private static final Map<String, Integer> PLACE_MINZOOM = Map.of(
         "city", 5,
@@ -167,6 +176,31 @@ public class BaseProfile implements Profile {
                     .setPointLabelGridSizeAndLimit(13, 64, 1);
             }
             return;
+        }
+
+        // Platforms and bus station islands. They lie above other land cover, also above pedestrian areas.
+        if (isPlatform(sf)) {
+            features.polygon("landcover")
+                .setAttr("kind", "platform")
+                .setMinZoom(14)
+                .setMinPixelSize(0)
+                .setPixelTolerance(0.1)
+                .setSortKey(20);
+            if (!sf.hasTag("building")) {
+                return;
+            }
+        }
+
+        // Airport areas: aprons, helipads, and runways and taxiways drawn as areas.
+        if (sf.hasTag("aeroway", "apron", "helipad") || sf.hasTag("aeroway", "runway", "taxiway") && !sf.canBeLine()) {
+            features.polygon("landcover")
+                .setAttr("kind", "apron")
+                .setMinZoom(12)
+                .setMinPixelSize(2)
+                .setSortKey(10);
+            if (!sf.hasTag("building")) {
+                return;
+            }
         }
 
         // Pedestrian areas: squares and pedestrian zones drawn as areas. They lie above other land cover.
@@ -299,7 +333,33 @@ public class BaseProfile implements Profile {
         return null;
     }
 
+    /** Platforms of bus, tram and railway stops on the surface. Underground and indoor ones are not in the map. */
+    private static boolean isPlatform(SourceFeature sf) {
+        return (sf.hasTag("highway", "platform") || sf.hasTag("railway", "platform")
+            || sf.hasTag("public_transport", "platform"))
+            // Not a road that also has a platform tag by mistake.
+            && (!sf.hasTag("highway") || sf.hasTag("highway", "platform", "footway", "path", "pedestrian"))
+            && layer(sf) >= 0
+            && !sf.hasTag("location", "underground")
+            && !sf.hasTag("indoor", "yes")
+            && (!sf.hasTag("tunnel") || sf.hasTag("tunnel", "no"));
+    }
+
     private void processLine(SourceFeature sf, FeatureCollector features) {
+        if (isPlatform(sf)) {
+            // Closed ways are areas (processArea).
+            if (!sf.canBePolygon()) {
+                features.line("roads")
+                    .setAttr("kind", "platform")
+                    .setMinZoom(14)
+                    .setMinPixelSize(0);
+            }
+            return;
+        }
+        if (sf.hasTag("aeroway", "runway", "taxiway")) {
+            processAeroway(sf, features);
+            return;
+        }
         // A way can be both a road and a railway: tram tracks in a street or a shared tram and bus lane
         // (highway=service + railway=tram). It is drawn as both.
         String highway = sf.getString("highway");
@@ -319,6 +379,23 @@ public class BaseProfile implements Profile {
             return;
         }
         processCliff(sf, features);
+    }
+
+    /** Runways and taxiways with their real width, so the style can draw them to scale. */
+    private void processAeroway(SourceFeature sf, FeatureCollector features) {
+        boolean runway = sf.hasTag("aeroway", "runway");
+        Double tagged = Parse.meters(sf.getString("width"));
+        int width = tagged == null || tagged < 3 || tagged > 100
+            ? (runway ? RUNWAY_WIDTH : TAXIWAY_WIDTH)
+            : (int) Math.round(tagged);
+        var feature = features.line("aeroways")
+            .setAttr("kind", runway ? "runway" : "taxiway")
+            .setAttr("width", width)
+            .setMinZoom(runway ? 10 : 12)
+            .setMinPixelSize(0);
+        if (sf.hasTag("surface", "grass", "ground", "dirt", "earth", "unpaved")) {
+            feature.setAttr("unpaved", 1);
+        }
     }
 
     /**
@@ -349,8 +426,11 @@ public class BaseProfile implements Profile {
         // and pedestrian areas are skipped too. Tracks and paths without access on foot are kept with
         // access=no, so walkers see where they must not go.
         boolean noFoot = noFootAccess(sf);
+        // Bus roads (bus stations, turning loops) are often access=no + psv=yes; race circuits access=private.
+        boolean keepNoFoot = sf.hasTag("psv", "yes", "designated") || sf.hasTag("bus", "yes", "designated")
+            || road.kind.equals("raceway");
         if (sf.hasTag("footway", "sidewalk") || sf.hasTag("service", "parking_aisle", "driveway")
-            || sf.hasTag("area", "yes") || noFoot && road.rank == 3) {
+            || sf.hasTag("area", "yes") || noFoot && road.rank == 3 && !keepNoFoot) {
             return;
         }
         // Marked pedestrian crossings are their own kind; unmarked ones are skipped.
@@ -360,6 +440,11 @@ public class BaseProfile implements Profile {
         }
         String kind = crossing ? "crossing" : road.kind;
         int minZoom = crossing ? 14 : road.minZoom;
+        // Circuits without a name are mostly karting, motocross and training tracks: narrow and dense.
+        if (road.kind.equals("raceway") && !sf.hasTag("name")) {
+            kind = "raceway_small";
+            minZoom = 13;
+        }
         if (road.kind.equals("track") && sf.hasTag("tracktype", "grade1", "grade2")) {
             minZoom = 12;
         }
@@ -493,6 +578,15 @@ public class BaseProfile implements Profile {
                 .setPointLabelGridSizeAndLimit(12, 32, 4);
             return;
         }
+        // Numbers of the stands in bus stations and of numbered stops.
+        String standRef = sf.getString("local_ref");
+        if (standRef != null && standRef.length() <= MAX_STAND_REF
+            && (sf.hasTag("highway", "bus_stop") || sf.hasTag("public_transport", "platform"))) {
+            features.point("stands")
+                .setAttr("ref", standRef)
+                .setMinZoom(14);
+            return;
+        }
         // Rocks and big stones: terrain features like peaks. Named ones from zoom 13, others from 15.
         // Single rocks and climbing towers are often natural=cliff points.
         if (sf.hasTag("natural", "rock", "stone", "cliff")) {
@@ -535,7 +629,7 @@ public class BaseProfile implements Profile {
             // Zoom 14 is shown up to zoom 20: less simplification there, so tram curves stay round.
             case "rail" -> FeatureMerge.mergeLineStrings(TramMerge.merge(items, zoom), zoom < 13 ? 0.5 : 0,
                 zoom < 14 ? 0.25 : 1.0 / 16, 4);
-            case "roads", "waterway", "boundaries" ->
+            case "roads", "waterway", "boundaries", "aeroways" ->
                 FeatureMerge.mergeLineStrings(items, zoom < 13 ? 0.5 : 0, 0.25, 4);
             // Union only. mergeNearbyPolygons() would join close areas with bridges and make wedge artifacts.
             case "landcover", "water" -> zoom < 13

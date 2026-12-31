@@ -20,12 +20,14 @@ No POIs. Only land cover, water, transport, buildings, boundaries and names.
 
 | Layer | Geometry | Attributes | Min zoom |
 |---|---|---|---|
-| `landcover` | polygon | `kind`: forest, grass, orchard, vineyard, scrub, heath, wetland, residential, industrial, farmyard, cemetery, park, allotments, quarry, rock, scree, sand, sport, pedestrian (squares and pedestrian areas, z13+); `leaf`: needle (z12+) | 7–13 by kind |
+| `landcover` | polygon | `kind`: forest, grass, orchard, vineyard, scrub, heath, wetland, residential, industrial, farmyard, cemetery, park, allotments, quarry, rock, scree, sand, sport, pedestrian (squares and pedestrian areas, z13+), apron (airport aprons, helipads, runways and taxiways drawn as areas, z12+), platform (stop platforms and bus station islands on the surface, z14+); `leaf`: needle (z12+) | 7–13 by kind |
 | `water` | polygon | – | 6 |
 | `water_labels` | point | `name` | by area |
 | `waterway` | line | `kind`: river, stream; `intermittent`, `tunnel` (1), `name` | river 8, stream 12, ditch 14 |
-| `roads` | line | `kind`: motorway, trunk, primary, secondary, tertiary, minor, pedestrian, service, track, path, cycleway, steps, crossing (marked pedestrian crossings, `footway=crossing`, z14+); `link`, `bridge`, `tunnel` (1); `grade` (track, 1–5); `access`: no (track, path, cycleway, steps without access on foot: `foot=no/private`, or `access=no/private` without `foot`; z13+); `paved` (1: path, cycleway, steps with a paved `surface`, z14+); `ref`; `name` | 5–14 by kind |
+| `roads` | line | `kind`: motorway, trunk, primary, secondary, tertiary, minor, pedestrian, service, raceway (named race circuits, also with `access=no`, z12+), raceway_small (circuits without a name: karting, motocross, z13+), platform (platforms drawn as lines, also `highway=footway` + `railway=platform`, z14+), track, path, cycleway, steps, crossing (marked pedestrian crossings, `footway=crossing`, z14+); `link`, `bridge`, `tunnel` (1); `grade` (track, 1–5); `access`: no (track, path, cycleway, steps without access on foot: `foot=no/private`, or `access=no/private` without `foot`; z13+); `paved` (1: path, cycleway, steps with a paved `surface`, z14+); `ref`; `name` | 5–14 by kind |
 | `rail` | line | `kind`: rail, narrow, tram; `service`, `bridge`, `tunnel` (1). Parallel tram tracks (≤ 5 m apart, ≤ 25° angle) are one line in the middle between them, at all zooms; switches and junction curves join it at a slant. Ways that are both a road and a railway (tram in a street, `highway=service` + `railway=tram`) are in `roads` and `rail` | 8–13 |
+| `aeroways` | line | `kind`: runway, taxiway; `width` (metres; default 30 and 15); `unpaved` (1: grass, ground) | runway 10, taxiway 12 |
+| `stands` | point | `ref`: stand number of a bus station or a numbered stop (`local_ref`, up to 3 characters). Only the number: stops themselves are POIs and are not in the map | 14 |
 | `buildings` | polygon | – | 13 |
 | `cliffs` | line | `kind`: cliff (`natural=cliff`), bank (`natural=earth_bank`, `man_made=embankment`). The lower side is on the right of the line direction; lines are not merged, so the direction is kept | cliff 13, bank 14 |
 | `protected` | polygon | `kind`: national_park, landscape (CHKO), reserve (also natural monuments PP, NPP: `protect_class` 3), military (`landuse=military`, `military=training_area`/`danger_area`); `name` | 7; reserve 11; military 8 (training area), 12 |
@@ -34,6 +36,8 @@ No POIs. Only land cover, water, transport, buildings, boundaries and names.
 | `places` | point | `kind`: city, town, village, suburb, hamlet, isolated_dwelling, locality; `name` | 5–14 |
 | `peaks` | point | `name`, `ele` | 10 (≥ 1000 m), 12 |
 | `rocks` | point | `name` (optional). `natural=rock`, `natural=stone` and `natural=cliff` points; named `natural=rock` areas as one point | 13 (named), 15 |
+
+Service roads without access on foot are not stored, except bus roads (`psv=yes`, `bus=yes`), so bus stations are complete.
 
 Farmland is not stored. It is the map background colour.
 

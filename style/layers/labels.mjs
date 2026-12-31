@@ -182,6 +182,26 @@ export function labelLayers(t) {
       metadata: group,
     },
     {
+      // Stand numbers of bus stations and numbered stops, right of the stop: an app that draws its own
+      // stop symbols puts them on the stop itself.
+      id: 'stand-number',
+      type: 'symbol',
+      source: SOURCE,
+      'source-layer': 'stands',
+      minzoom: 17,
+      layout: {
+        ...shieldLayout(shieldImage(ref.default.shield)),
+        'icon-text-fit-padding': [1, 3, 1, 3],
+        'text-field': ['get', 'ref'],
+        'text-font': refFont,
+        'text-size': 10,
+        'text-anchor': 'left',
+        'text-offset': [1.6, 0],
+      },
+      paint: { 'text-color': ref.default.text },
+      metadata: group,
+    },
+    {
       // Rocks: symbol, and the name below when there is room.
       id: 'rock',
       type: 'symbol',

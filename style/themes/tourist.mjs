@@ -80,6 +80,8 @@ export default {
       tertiary: '#F5E040',
       minor: '#FFFFFF',
       service: '#FFFFFF',
+      raceway: '#909090',
+      raceway_small: '#909090',
       // Pedestrian streets: the colour of pedestrian areas, so streets and squares form one surface
       // (manual: dark grey #707070).
       pedestrian: '#F7F3EC',
@@ -92,6 +94,9 @@ export default {
       tertiary: '#909000',
       minor: '#606060',
       service: '#707070',
+      // no source
+      raceway: '#5C5C5C',
+      raceway_small: '#5C5C5C',
       // The casing has the fill colour: no outline between pedestrian streets and squares.
       pedestrian: '#F7F3EC',
     },
@@ -120,11 +125,19 @@ export default {
     cycleway: { color: '#0040A0', dash: [3, 2] },
     // Steps: a paved path with cross bars, like a ladder. No source.
     steps: { color: '#606060' },
+    // Walls of an underpass of a track or path. No source.
+    underpass: { color: '#404040' },
     // Marked pedestrian crossings: white stripes on a grey band across the road. No source.
     crossing: { color: '#8A8A8A', stripes: '#FFFFFF', minzoom: 17 },
     // Crosses over ways without access on foot, as on mapy.cz. Colour: no source.
     noAccess: { color: '#E0405A', minzoom: 14 },
   },
+
+  // Airports: light greys, so runways stand out from fields but stay calmer than roads. No source.
+  aeroway: { runway: '#BDBBC4', taxiway: '#D0CED6', apron: '#DEDCE2', unpaved: '#CFE3A6', casing: '#8E8C96' },
+
+  // Platforms and bus station islands. No source.
+  platform: { fill: '#DAD5E0', casing: '#8F8799' },
 
   // Tram and service track values: no source.
   rail: { color: '#505050', ties: '#F8FCF8', tram: '#454545', serviceOpacity: 0.55 },
