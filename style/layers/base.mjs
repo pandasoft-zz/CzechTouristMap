@@ -11,9 +11,9 @@ const group = { group: 'base' };
 const ROAD_WIDTH = {
   6: { motorway: 1.2, trunk: 1, primary: 0.8 },
   9: { motorway: 2, trunk: 1.8, primary: 1.5, secondary: 1.1, tertiary: 0.8 },
-  12: { motorway: 3.5, trunk: 3.2, primary: 3, secondary: 2.6, tertiary: 2.2, minor: 1.4, pedestrian: 1, service: 0.8 },
-  14: { motorway: 6, trunk: 5.5, primary: 5, secondary: 4.5, tertiary: 4, minor: 3, pedestrian: 2.5, service: 1.8 },
-  17: { motorway: 18, trunk: 16, primary: 15, secondary: 13, tertiary: 12, minor: 10, pedestrian: 8, service: 6 },
+  12: { motorway: 3.5, trunk: 3.2, primary: 3, secondary: 2.6, tertiary: 2.2, minor: 1.4, pedestrian: 1, service: 0.8, raceway: 1.4, raceway_small: 0.4 },
+  14: { motorway: 6, trunk: 5.5, primary: 5, secondary: 4.5, tertiary: 4, minor: 3, pedestrian: 2.5, service: 1.8, raceway: 3.5, raceway_small: 1 },
+  17: { motorway: 18, trunk: 16, primary: 15, secondary: 13, tertiary: 12, minor: 10, pedestrian: 8, service: 6, raceway: 14, raceway_small: 5 },
 };
 // From zoom 17 roads keep about their real width in metres: the width doubles with each zoom level,
 // as on mapy.cz. At zoom 17 a minor street is about 9 m wide.
@@ -39,7 +39,19 @@ function roadWidth(t, extra = 0, scale = 1) {
 // Small helpers for "value by kind" inside zoom interpolations.
 const river = (big, small) => ['match', ['get', 'kind'], 'river', big, small];
 
-const PAVED = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'pedestrian', 'service'];
+const PAVED = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'pedestrian', 'service',
+  'raceway', 'raceway_small'];
+
+// Areas with their own surface, drawn above the relief: squares, airport aprons, platforms.
+const SURFACES = ['pedestrian', 'apron', 'platform'];
+
+// Real width in px of a way with the attribute "width" in metres, times scale, plus extra px.
+// At latitude 49.8 one px is about 50500 / 2^zoom metres; base 2 keeps the width exact between the stops.
+const PX_PER_METRE_Z10 = 2 ** 10 / 50500;
+function metricWidth(minWidth, extra = 0) {
+  const at = (zoom) => ['+', ['*', ['get', 'width'], PX_PER_METRE_Z10 * 2 ** (zoom - 10)], extra];
+  return ['interpolate', ['exponential', 2], ['zoom'], 10, ['max', minWidth, at(10)], 20, at(20)];
+}
 
 const widthByKind = (values) => Object.fromEntries(Object.entries(values).map(([kind, v]) => [kind, v.width]));
 
@@ -109,6 +121,24 @@ function roadLayers(t, structure) {
         },
         metadata: group,
       })) : []),
+    // Underpasses of tracks and paths: two thin walls along the line, so a short passage under a railway
+    // or a road is easy to find.
+    ...(isTunnel ? [{
+      id: id('minor-casing'),
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'roads',
+      filter: ['all', filterStructure, ['in', ['get', 'kind'], ['literal', ['track', 'path', 'cycleway', 'steps']]]],
+      minzoom: 14,
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': t.road.underpass.color,
+        // no source
+        'line-width': width(14, 0.8, 17, 1.5),
+        'line-gap-width': width(14, 3, 17, 7, ...grow(7)),
+      },
+      metadata: group,
+    }] : []),
     {
       id: id('track'),
       type: 'line',
@@ -120,7 +150,7 @@ function roadLayers(t, structure) {
         'line-color': track.color,
         'line-width': width(12, 0.7, 14, 1.3, 17, 2.5),
         'line-dasharray': ['match', ['get', 'grade'], [1, 2], ['literal', track.dashGraded], ['literal', track.dash]],
-        'line-opacity': isTunnel ? 0.5 : 1,
+        'line-opacity': isTunnel ? 0.8 : 1,
       },
       metadata: group,
     },
@@ -174,7 +204,7 @@ function roadLayers(t, structure) {
         'line-color': matchKind({ cycleway: cycleway.color }, path.color),
         'line-width': width(13, 0.6, 15, 1, 17, 1.6),
         'line-dasharray': ['match', ['get', 'kind'], 'cycleway', ['literal', cycleway.dash], ['literal', path.dash]],
-        'line-opacity': isTunnel ? 0.5 : 1,
+        'line-opacity': isTunnel ? 0.8 : 1,
       },
       metadata: group,
     },
@@ -332,8 +362,8 @@ export function baseLayers(t) {
       type: 'fill',
       source: SOURCE,
       'source-layer': 'landcover',
-      // Pedestrian areas are drawn above the relief (pedestrian-area), with the pedestrian streets.
-      filter: ['!=', ['get', 'kind'], 'pedestrian'],
+      // Pedestrian areas, aprons and platforms are drawn above the relief (surface areas below).
+      filter: ['!', ['in', ['get', 'kind'], ['literal', SURFACES]]],
       paint: {
         'fill-color': ['case',
           ['==', ['get', 'leaf'], 'needle'], t.landcover.forestNeedle,
@@ -488,6 +518,30 @@ export function baseOverlayLayers(t) {
       metadata: group,
     },
     {
+      id: 'apron',
+      type: 'fill',
+      source: SOURCE,
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'kind'], 'apron'],
+      paint: { 'fill-color': t.aeroway.apron },
+      metadata: group,
+    },
+    // Taxiways under runways, both to scale. Paved ones have a thin edge; grass runways are green.
+    ...['taxiway', 'runway'].flatMap((kind) => [['casing', 1.2], ['fill', 0]].map(([part, extra]) => ({
+      id: part === 'fill' ? kind : `${kind}-casing`,
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'aeroways',
+      filter: ['==', ['get', 'kind'], kind],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': part === 'casing' ? t.aeroway.casing
+          : ['case', ['has', 'unpaved'], t.aeroway.unpaved, t.aeroway[kind]],
+        'line-width': metricWidth(kind === 'runway' ? 1.5 : 0.5, extra),
+      },
+      metadata: group,
+    }))),
+    {
       id: 'pedestrian-area',
       type: 'fill',
       source: SOURCE,
@@ -510,6 +564,32 @@ export function baseOverlayLayers(t) {
       },
       metadata: group,
     },
+    // Platforms and bus station islands: areas with an edge, or lines (z14+).
+    {
+      id: 'platform-area',
+      type: 'fill',
+      source: SOURCE,
+      'source-layer': 'landcover',
+      minzoom: 15,
+      filter: ['==', ['get', 'kind'], 'platform'],
+      paint: { 'fill-color': t.platform.fill, 'fill-outline-color': t.platform.casing },
+      metadata: group,
+    },
+    ...[['casing', t.platform.casing, 1], ['fill', t.platform.fill, 0]].map(([part, color, extra]) => ({
+      id: `platform-line-${part}`,
+      type: 'line',
+      source: SOURCE,
+      'source-layer': 'roads',
+      minzoom: 15,
+      filter: ['==', ['get', 'kind'], 'platform'],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': color,
+        // no source
+        'line-width': width(15, 1.2 + extra, 17, 4 + extra, ...grow(4, (w) => w + extra)),
+      },
+      metadata: group,
+    })),
     {
       id: 'buildings',
       type: 'fill',

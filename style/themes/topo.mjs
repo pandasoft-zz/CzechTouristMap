@@ -77,6 +77,9 @@ export default {
       tertiary: '#FFF33E',
       minor: '#FFFFFF',
       service: '#FFFFFF',
+      // no source
+      raceway: '#C4C6C8',
+      raceway_small: '#C4C6C8',
       pedestrian: '#E6E7E8',
     },
     casing: {
@@ -87,6 +90,8 @@ export default {
       tertiary: '#86888A',
       minor: '#86888A',
       service: '#86888A',
+      raceway: '#86888A',
+      raceway_small: '#86888A',
       // Same as the fill: pedestrian streets and squares form one surface (no source).
       pedestrian: '#E6E7E8',
     },
@@ -109,11 +114,19 @@ export default {
     cycleway: { color: '#86888A', dash: [3, 3] },
     // no source
     steps: { color: '#86888A' },
+    // Walls of an underpass of a track or path. No source.
+    underpass: { color: '#58595B' },
     // Marked pedestrian crossings. Not in ZTM10; no source.
     crossing: { color: '#86888A', stripes: '#FFFFFF', minzoom: 17 },
     // Crosses over ways without access on foot. Not in ZTM10; colour: no source.
     noAccess: { color: '#E0405A', minzoom: 14 },
   },
+
+  // Airports: greys of the ZTM10 palette. No source.
+  aeroway: { runway: '#C9CBCD', taxiway: '#DADCDD', apron: '#E6E7E8', unpaved: '#E5F0D1', casing: '#86888A' },
+
+  // Platforms and bus station islands. No source.
+  platform: { fill: '#E6E7E8', casing: '#86888A' },
 
   // ZTM10 tram line: thin, same grey. Service track opacity: no source.
   rail: { color: '#58595B', ties: '#FFFFFF', tram: '#58595B', serviceOpacity: 0.55 },
