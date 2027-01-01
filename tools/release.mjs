@@ -122,8 +122,9 @@ function previousFiles(catalog) {
  * @param {object} options
  * @param {string} options.baseUrl  public URL of the bucket, e.g. https://maps.gotrasio.cz
  * @param {string} [options.version]
+ * @param {string} [options.mapRelease]  version of the release it is built from, e.g. 0.2.0 (docs/releases.md)
  */
-export async function release({ baseUrl, version = versionId() }) {
+export async function release({ baseUrl, version = versionId(), mapRelease }) {
   baseUrl = baseUrl.replace(/\/+$/, '');
   const index = JSON.parse(fs.readFileSync(path.join(DIST, 'regions.json'), 'utf8'));
   if (index.parts.length === 0) {
@@ -177,6 +178,8 @@ export async function release({ baseUrl, version = versionId() }) {
   const catalog = {
     schema: SCHEMA,
     version,
+    // Missing in builds that are not from a release tag.
+    ...(mapRelease ? { release: mapRelease } : {}),
     published,
     baseUrl: versionUrl,
     regions: `${versionUrl}/regions.json`,

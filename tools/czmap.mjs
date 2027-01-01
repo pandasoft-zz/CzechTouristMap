@@ -614,7 +614,7 @@ async function main() {
         process.exit(2);
       }
       const { release } = await import('./release.mjs');
-      return release({ baseUrl: values['base-url'], version: values.version });
+      return release({ baseUrl: values['base-url'], version: values.version, mapRelease: process.env.MAP_RELEASE });
     }
     case 'check':
       return check();

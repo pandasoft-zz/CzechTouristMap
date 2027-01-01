@@ -5,6 +5,7 @@
 | `tile-schema.md` | Layers and attributes in the PMTiles files |
 | `native.md` | MapLibre Native (mobile app): what the styles avoid and `czmap check-native` |
 | `publishing.md` | Release to Cloudflare R2, `latest.json` for web and mobile app, Cloudflare setup |
+| `releases.md` | Commit messages, versions, changelog and how a release is made |
 | `style-variants.md` | The two maps (Turistická, Topografická), their sources and limits |
 | `adr/` | Architecture decision records |
 | `design-manual-project.md` | Colours, line widths and zoom levels of the tourist map |
