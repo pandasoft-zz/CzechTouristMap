@@ -125,7 +125,7 @@ the viewer uses for the layer switches.
 ## Deploy
 
 The map is published to Cloudflare R2 at `https://maps.gotrasio.cz` by GitHub Actions
-(`.github/workflows/maps.yml`), once a month and on demand. Every release goes to its own folder
+(`.github/workflows/maps.yml`), for every release, once a month and on demand. Every build goes to its own folder
 `v/<version>/`; `latest.json` switches to it after the upload. Web pages embed the map with the loader
 `https://maps.gotrasio.cz/map.js` (`CzechTouristMap.createMap('map')`). See [docs/publishing.md](docs/publishing.md)
 for the bucket layout, the `latest.json` format (also for the mobile app) and the Cloudflare setup.
@@ -155,6 +155,7 @@ bash tools/publish-r2.sh        # needs the R2_* variables and the AWS CLI
 
 - [docs/tile-schema.md](docs/tile-schema.md) — layers and attributes in the PMTiles files
 - [docs/publishing.md](docs/publishing.md) — release to Cloudflare R2, `latest.json`, Cloudflare setup
+- [docs/releases.md](docs/releases.md) — commit messages, versions and the changelog
 - [docs/style-variants.md](docs/style-variants.md) — the two maps, their sources and limits
 - [docs/adr/](docs/adr/) — architecture decisions (Planetiler / Java, terrain data)
 - [docs/design-manual-project.md](docs/design-manual-project.md) — colours and line widths of the tourist map

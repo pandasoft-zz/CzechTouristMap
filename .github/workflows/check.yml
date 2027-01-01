@@ -1,14 +1,19 @@
-# Fast checks for pull requests: styles, Java build, Python format, shell scripts.
+# Fast checks for pull requests: commit messages, styles, Java build, Python format, shell scripts.
 # Does not build tiles (see maps.yml).
 name: Check
 
 on:
   pull_request:
+    # edited: the title is checked too.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+  # release.yml starts it for the release pull request.
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   check:
@@ -28,6 +33,18 @@ jobs:
           java-version: 21
           cache: maven
           cache-dependency-path: tiles/pom.xml
+
+      # Releases are made from the messages (docs/releases.md).
+      - name: Commit messages
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          COMMITS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits
+        run: |
+          gh api --paginate "$COMMITS" --jq '.[].commit.message | split("\n")[0]' > "$RUNNER_TEMP/subjects"
+          printf '%s\n' "$TITLE" >> "$RUNNER_TEMP/subjects"
+          node tools/check-commits.mjs < "$RUNNER_TEMP/subjects"
 
       - name: Install
         run: npm ci

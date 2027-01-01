@@ -30,7 +30,8 @@ All documentation, code, and comments must be written in **plain technical Engli
 - `tools/czmap.mjs` — the only entry point for build, serve, render, release.
 - `tools/publish-r2.sh` — uploads a release to Cloudflare R2 and switches `latest.json` (docs/publishing.md, ADR 0005).
   `latest.json` is read by the web and the mobile app: keep its format backwards compatible, or raise `schema`.
-- `.github/workflows/` — `check.yml` for pull requests, `maps.yml` builds and publishes monthly, `terrain.yml` builds the terrain images on demand.
+- `.github/workflows/` — `check.yml` for pull requests, `release.yml` makes releases (release-please),
+  `maps.yml` builds and publishes the newest release (for every release and monthly), `terrain.yml` builds the terrain images on demand.
 
 The tile schema is in `docs/tile-schema.md`. Update it when you change a profile.
 Architecture decisions are in `docs/adr/`. Add a new ADR when you change a tool or language.
@@ -43,6 +44,22 @@ Architecture decisions are in `docs/adr/`. Add a new ADR when you change a tool 
   file gets bigger.
 - The project name stays "Czech Tourist Map" also with other countries.
 - Every style layer needs `metadata.group`: `base`, `relief`, `contours`, `hiking` or `cycling`.
+
+## Commits and releases
+
+Every change of the map goes out in a release with a changelog. Rules: `docs/releases.md`, ADR 0011.
+
+- All commits and pull request titles must follow Conventional Commits: `type(scope): description`.
+  `check.yml` fails otherwise. Check before a push: `git log --format=%s origin/main..HEAD | node tools/check-commits.mjs`.
+- `feat` and `fix` make a release. Use them for everything that users see in the map: `feat(style)`, `fix(base)`.
+  Use `docs`, `refactor`, `test`, `build`, `ci`, `chore` only when the map does not change.
+  The type `style` is for code format, not for the map style.
+- `!` after the type for changes that old clients cannot read.
+- Write the description for the readers of the changelog: what changed in the map, in plain English.
+- One pull request has one change. Work on a branch, never push to `main`.
+- Do not edit `CHANGELOG.md`, the version in `package.json` or `.release-please-manifest.json` by hand.
+- A change is online only after the pull request `chore(main): release X.Y.Z` is merged. Merge it only when the
+  user asks.
 
 ## Workflow for style changes
 

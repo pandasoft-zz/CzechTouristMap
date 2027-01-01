@@ -1,0 +1,45 @@
+# Versions and the changelog from Conventional Commits (docs/releases.md, ADR 0011).
+#
+# After every push to main release-please opens or updates the release pull request.
+# Merging that pull request creates the tag and the GitHub release, and starts maps.yml for the tag.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  # To start check.yml and maps.yml.
+  actions: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+
+      # GitHub does not start workflows for a pull request or a release made with GITHUB_TOKEN.
+      # A start by hand (workflow_dispatch) works, so the next two steps do that.
+      - name: Check the release pull request
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
+        run: gh workflow run check.yml --ref "$BRANCH"
+
+      - name: Build and publish the map of the release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: gh workflow run maps.yml --ref "$GITHUB_REF_NAME" -f ref="$TAG"

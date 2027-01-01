@@ -1,7 +1,8 @@
 # Publishing
 
 The map is hosted on Cloudflare R2 at `https://maps.gotrasio.cz` (see ADR 0005).
-GitHub Actions (`.github/workflows/maps.yml`) builds and uploads it once a month and on demand.
+GitHub Actions (`.github/workflows/maps.yml`) builds and uploads it for every release
+(see [releases.md](releases.md)), once a month and on demand.
 The workflow builds `base` and `routes` from OSM. Relief and contours do not change with OSM. Another workflow
 (`terrain.yml`) builds them and stores them as OCI images in ghcr.io (ADR 0010, see "Terrain images"). The
 monthly workflow copies them from the images into each release.
@@ -51,6 +52,7 @@ Files in `v/` get `Cache-Control: public, max-age=31536000, immutable`; `latest.
 {
   "schema": 1,
   "version": "20261020-0315",
+  "release": "0.2.0",
   "published": "2026-10-20T03:15:00Z",
   "baseUrl": "https://maps.gotrasio.cz/v/20261020-0315",
   "regions": "https://maps.gotrasio.cz/v/20261020-0315/regions.json",
@@ -93,6 +95,9 @@ Files in `v/` get `Cache-Control: public, max-age=31536000, immutable`; `latest.
 }
 ```
 
+- `version` is the build. `release` is the version of the map from `CHANGELOG.md`; the changes are at
+  `https://github.com/pandasoft-zz/CzechTouristMap/releases/tag/v<release>`. It is missing when the build is not
+  from a release.
 - `schema` changes only when the format changes in a way old apps cannot read.
 - `updated` is the time the content of the file last changed. If a file is the same as in the live
   version (same `sha256`), it keeps the old date. Relief and contours rarely change, so apps do not
@@ -227,7 +232,7 @@ Needed when the terrain data or the builders change.
    If a download fails, use *Re-run failed jobs*: it goes on with the files that are already there.
 2. The workflow opens a pull request with the new versions. Check it: `node tools/czmap.mjs fetch-terrain --force`
    on its branch, then `czmap serve`.
-3. Merge it. The next *Build and publish maps* uses the new files. Apps download them again only when their
+3. Merge it and then the release pull request ([releases.md](releases.md)). The build of the release uses the new files. Apps download them again only when their
    content changed.
 
 The same on your computer (needs `docker login ghcr.io` with a token that has `write:packages`):
