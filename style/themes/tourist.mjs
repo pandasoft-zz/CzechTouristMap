@@ -127,8 +127,8 @@ export default {
     steps: { color: '#606060' },
     // Walls of an underpass of a track or path. No source.
     underpass: { color: '#404040' },
-    // Marked pedestrian crossings: white stripes on a grey band across the road. No source.
-    crossing: { color: '#8A8A8A', stripes: '#FFFFFF', minzoom: 17 },
+    // Marked pedestrian crossings: white stripes with a thin dark outline. No source.
+    crossing: { color: '#FFFFFF', outline: '#404040', minzoom: 17 },
     // Crosses over ways without access on foot, as on mapy.cz. Colour: no source.
     noAccess: { color: '#E0405A', minzoom: 14 },
   },

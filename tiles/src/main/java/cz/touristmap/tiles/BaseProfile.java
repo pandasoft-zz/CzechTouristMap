@@ -118,6 +118,9 @@ public class BaseProfile implements Profile {
     /** Longest platform number that is stored: "12", "A", "3B". Longer values are not numbers. */
     private static final int MAX_STAND_REF = 3;
 
+    /** The same for "ref" of a bus stop. Longer values are often ids of the stop: "901". */
+    private static final int MAX_STOP_REF = 2;
+
     private static final Map<String, Integer> PLACE_MINZOOM = Map.of(
         "city", 5,
         "town", 8,
@@ -343,6 +346,24 @@ public class BaseProfile implements Profile {
             && !sf.hasTag("location", "underground")
             && !sf.hasTag("indoor", "yes")
             && (!sf.hasTag("tunnel") || sf.hasTag("tunnel", "no"));
+    }
+
+    /** Number of a stand or a stop. Most stops have it in "local_ref", some bus stations only in "ref". */
+    private static String standRef(SourceFeature sf) {
+        boolean busStop = sf.hasTag("highway", "bus_stop") || isBusStopPosition(sf);
+        String localRef = sf.getString("local_ref");
+        if (localRef != null) {
+            return localRef.length() <= MAX_STAND_REF && (busStop || sf.hasTag("public_transport", "platform"))
+                ? localRef : null;
+        }
+        String ref = sf.getString("ref");
+        return busStop && ref != null && ref.length() <= MAX_STOP_REF ? ref : null;
+    }
+
+    /** Place on the road where a bus stops. Not trams and trains: their numbers are often track numbers. */
+    private static boolean isBusStopPosition(SourceFeature sf) {
+        return sf.hasTag("public_transport", "stop_position")
+            && (sf.hasTag("bus", "yes", "designated") || sf.hasTag("trolleybus", "yes"));
     }
 
     private void processLine(SourceFeature sf, FeatureCollector features) {
@@ -579,12 +600,13 @@ public class BaseProfile implements Profile {
             return;
         }
         // Numbers of the stands in bus stations and of numbered stops.
-        String standRef = sf.getString("local_ref");
-        if (standRef != null && standRef.length() <= MAX_STAND_REF
-            && (sf.hasTag("highway", "bus_stop") || sf.hasTag("public_transport", "platform"))) {
+        String standRef = standRef(sf);
+        if (standRef != null) {
             features.point("stands")
                 .setAttr("ref", standRef)
-                .setMinZoom(14);
+                .setAttr(StandMerge.ON_ROAD, isBusStopPosition(sf) ? true : null)
+                .setMinZoom(14)
+                .setBufferPixels(StandMerge.BUFFER);
             return;
         }
         // Rocks and big stones: terrain features like peaks. Named ones from zoom 13, others from 15.
@@ -629,7 +651,12 @@ public class BaseProfile implements Profile {
             // Zoom 14 is shown up to zoom 20: less simplification there, so tram curves stay round.
             case "rail" -> FeatureMerge.mergeLineStrings(TramMerge.merge(items, zoom), zoom < 13 ? 0.5 : 0,
                 zoom < 14 ? 0.25 : 1.0 / 16, 4);
-            case "roads", "waterway", "boundaries", "aeroways" ->
+            case "stands" -> StandMerge.merge(items, zoom);
+            case "roads" -> {
+                var merged = FeatureMerge.mergeLineStrings(items, zoom < 13 ? 0.5 : 0, 0.25, 4);
+                yield zoom < 14 ? merged : CrossingClip.clip(merged, zoom);
+            }
+            case "waterway", "boundaries", "aeroways" ->
                 FeatureMerge.mergeLineStrings(items, zoom < 13 ? 0.5 : 0, 0.25, 4);
             // Union only. mergeNearbyPolygons() would join close areas with bridges and make wedge artifacts.
             case "landcover", "water" -> zoom < 13

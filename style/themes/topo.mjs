@@ -117,7 +117,7 @@ export default {
     // Walls of an underpass of a track or path. No source.
     underpass: { color: '#58595B' },
     // Marked pedestrian crossings. Not in ZTM10; no source.
-    crossing: { color: '#86888A', stripes: '#FFFFFF', minzoom: 17 },
+    crossing: { color: '#FFFFFF', outline: '#58595B', minzoom: 17 },
     // Crosses over ways without access on foot. Not in ZTM10; colour: no source.
     noAccess: { color: '#E0405A', minzoom: 14 },
   },

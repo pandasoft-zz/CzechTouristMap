@@ -63,10 +63,22 @@ function protectedValue(t, key, literal = false) {
   return matchKind(values, wrap(t.protected.landscape[key] ?? 0));
 }
 
-// Zebra dash pattern by zoom (stripe and gap in line widths), in half zoom steps.
-const crossingDash = ['step', ['zoom'], ['literal', [0.5, 0.5]],
-  ...[[17.5, 0.4], [18, 0.3], [18.5, 0.24], [19, 0.2], [19.5, 0.17], [20, 0.15]]
-    .flatMap(([zoom, d]) => [zoom, ['literal', [d, d]]])];
+// Marked crossings: light stripes, each with a thin dark outline (no source). All lengths are in widths of the
+// stripe layer. The tiles make each crossing as long as a whole number of stripes: 5, on service roads 2
+// (LENGTH in CrossingClip.java): change both together.
+// The outline is a second dashed line below, wider and with longer dashes. Dash lengths are in widths of the own
+// line, so they are divided by the scale of the layer. The stripes start one outline later than the line.
+const CROSSING = { width: 7, stripe: 0.18, gap: 0.27, outline: 0.06 };
+// Scale in which the stripes fill the width of the road. The road kind is in "over"; service roads have 1.
+const CROSSING_SCALE = { motorway: 0.88, trunk: 0.84, primary: 0.92, secondary: 0.86, tertiary: 0.8, minor: 0.8 };
+const crossingWidth = (w) => matchKind(
+  Object.fromEntries(Object.entries(CROSSING_SCALE).map(([kind, scale]) => [kind, w * scale])), w, 'over');
+const crossingScale = (part) => (part === 'outline' ? 1 + 2 * CROSSING.outline : 1);
+function crossingDash(part) {
+  const { stripe, gap, outline } = CROSSING;
+  const dash = part === 'outline' ? [stripe + 2 * outline, gap - 2 * outline] : [0, outline, stripe, gap - outline];
+  return dash.map((v) => Number((v / crossingScale(part)).toFixed(4)));
+}
 
 function roadLayers(t, structure) {
   const filterStructure = structure === 'surface'
@@ -239,13 +251,12 @@ function roadLayers(t, structure) {
       },
       metadata: group,
     },
-    // Marked pedestrian crossings: a grey band with white dashes. The dashes run along the crossing,
-    // so the stripes lie along the road, as on a zebra crossing. Dash lengths are in line widths and
-    // the width doubles per zoom level, so the dashes get shorter with the zoom: the stripes stay
-    // about 2.5-6 px wide and a crossing keeps a similar number of stripes (no source).
-    ...(isTunnel ? [] : [['', crossing.color, null], ['-stripes', crossing.stripes, crossingDash]]
-      .map(([suffix, color, dash]) => ({
-        id: id(`crossing${suffix}`),
+    // Marked pedestrian crossings: stripes along the road, straight on the road fill. The tiles put the
+    // crossing straight across the road (CrossingClip.java).
+    // Dash lengths are in line widths, so the stripes keep their real size from zoom 17 (no source).
+    ...(isTunnel ? [] : [['crossing-outline', 'outline', crossing.outline], ['crossing', 'stripe', crossing.color]]
+      .map(([name, part, color]) => ({
+        id: id(name),
         type: 'line',
         source: SOURCE,
         'source-layer': 'roads',
@@ -254,9 +265,9 @@ function roadLayers(t, structure) {
         layout: { 'line-cap': 'butt' },
         paint: {
           'line-color': color,
-          // no source
-          'line-width': width(16, 4, 17, 5, ...grow(5)),
-          ...(dash ? { 'line-dasharray': dash } : {}),
+          'line-width': width(17, crossingWidth(CROSSING.width * crossingScale(part)),
+            ...grow(CROSSING.width * crossingScale(part), crossingWidth)),
+          'line-dasharray': crossingDash(part),
         },
         metadata: group,
       }))),
