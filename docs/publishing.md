@@ -95,7 +95,7 @@ Files in `v/` get `Cache-Control: public, max-age=31536000, immutable`; `latest.
 }
 ```
 
-- `version` is the build. `release` is the version of the map from `CHANGELOG.md`; the changes are at
+- `version` is the build. `release` is the version of the map; the changes are at
   `https://github.com/pandasoft-zz/CzechTouristMap/releases/tag/v<release>`. It is missing when the build is not
   from a release.
 - `schema` changes only when the format changes in a way old apps cannot read.
@@ -232,7 +232,7 @@ Needed when the terrain data or the builders change.
    If a download fails, use *Re-run failed jobs*: it goes on with the files that are already there.
 2. The workflow opens a pull request with the new versions. Check it: `node tools/czmap.mjs fetch-terrain --force`
    on its branch, then `czmap serve`.
-3. Merge it and then the release pull request ([releases.md](releases.md)). The build of the release uses the new files. Apps download them again only when their
+3. Merge it. It makes a release ([releases.md](releases.md)), and its build uses the new files. Apps download them again only when their
    content changed.
 
 The same on your computer (needs `docker login ghcr.io` with a token that has `write:packages`):

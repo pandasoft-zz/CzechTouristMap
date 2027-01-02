@@ -155,7 +155,7 @@ bash tools/publish-r2.sh        # needs the R2_* variables and the AWS CLI
 
 - [docs/tile-schema.md](docs/tile-schema.md) — layers and attributes in the PMTiles files
 - [docs/publishing.md](docs/publishing.md) — release to Cloudflare R2, `latest.json`, Cloudflare setup
-- [docs/releases.md](docs/releases.md) — commit messages, versions and the changelog
+- [docs/releases.md](docs/releases.md) — commit messages, versions and releases
 - [docs/style-variants.md](docs/style-variants.md) — the two maps, their sources and limits
 - [docs/adr/](docs/adr/) — architecture decisions (Planetiler / Java, terrain data)
 - [docs/design-manual-project.md](docs/design-manual-project.md) — colours and line widths of the tourist map

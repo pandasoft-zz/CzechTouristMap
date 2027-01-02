@@ -8,8 +8,6 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
-  # release.yml starts it for the release pull request.
-  workflow_dispatch:
 
 permissions:
   contents: read
