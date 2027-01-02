@@ -30,7 +30,7 @@ All documentation, code, and comments must be written in **plain technical Engli
 - `tools/czmap.mjs` — the only entry point for build, serve, render, release.
 - `tools/publish-r2.sh` — uploads a release to Cloudflare R2 and switches `latest.json` (docs/publishing.md, ADR 0005).
   `latest.json` is read by the web and the mobile app: keep its format backwards compatible, or raise `schema`.
-- `.github/workflows/` — `check.yml` for pull requests, `release.yml` makes releases (release-please),
+- `.github/workflows/` — `check.yml` for pull requests, `release.yml` makes releases (semantic-release),
   `maps.yml` builds and publishes the newest release (for every release and monthly), `terrain.yml` builds the terrain images on demand.
 
 The tile schema is in `docs/tile-schema.md`. Update it when you change a profile.
@@ -47,7 +47,7 @@ Architecture decisions are in `docs/adr/`. Add a new ADR when you change a tool 
 
 ## Commits and releases
 
-Every change of the map goes out in a release with a changelog. Rules: `docs/releases.md`, ADR 0011.
+Every merge of a `feat` or `fix` to `main` makes a release and publishes the map, without any confirmation. Rules: `docs/releases.md`, ADR 0011.
 
 - All commits and pull request titles must follow Conventional Commits: `type(scope): description`.
   `check.yml` fails otherwise. Check before a push: `git log --format=%s origin/main..HEAD | node tools/check-commits.mjs`.
@@ -55,11 +55,10 @@ Every change of the map goes out in a release with a changelog. Rules: `docs/rel
   Use `docs`, `refactor`, `test`, `build`, `ci`, `chore` only when the map does not change.
   The type `style` is for code format, not for the map style.
 - `!` after the type for changes that old clients cannot read.
-- Write the description for the readers of the changelog: what changed in the map, in plain English.
+- Write the description for the readers of the release notes: what changed in the map, in plain English.
 - One pull request has one change. Work on a branch, never push to `main`.
-- Do not edit `CHANGELOG.md`, the version in `package.json` or `.release-please-manifest.json` by hand.
-- A change is online only after the pull request `chore(main): release X.Y.Z` is merged. Merge it only when the
-  user asks.
+- Do not make tags or GitHub releases by hand and do not change the version in `package.json`.
+- A merge puts the change online. Merge only when the user asks, and after the map was checked.
 
 ## Workflow for style changes
 

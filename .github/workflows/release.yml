@@ -1,12 +1,19 @@
-# Versions and the changelog from Conventional Commits (docs/releases.md, ADR 0011).
+# Releases from Conventional Commits (docs/releases.md, ADR 0011).
 #
-# After every push to main release-please opens or updates the release pull request.
-# Merging that pull request creates the tag and the GitHub release, and starts maps.yml for the tag.
+# After every push to main semantic-release finds the next version from the commits since the last tag, makes the
+# tag and the GitHub release, and starts maps.yml for the tag. Commits without a change of the map (docs, ci,
+# chore, ...) release nothing.
 name: Release
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show the next version and the notes
+        type: boolean
+        default: true
 
 concurrency:
   group: release
@@ -16,30 +23,37 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
-  # To start check.yml and maps.yml.
+  # To start maps.yml.
   actions: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: googleapis/release-please-action@v5
-        id: release
+      - uses: actions/checkout@v4
+        with:
+          # semantic-release reads all commits since the last tag.
+          fetch-depth: 0
 
-      # GitHub does not start workflows for a pull request or a release made with GITHUB_TOKEN.
-      # A start by hand (workflow_dispatch) works, so the next two steps do that.
-      - name: Check the release pull request
-        if: steps.release.outputs.prs_created == 'true'
+      # Change both versions together and check the notes: a preset that does not fit the semantic-release version
+      # makes empty notes without an error.
+      - name: Tag and GitHub release
+        id: semantic
+        uses: cycjimmy/semantic-release-action@b12c8f6015dc215fe37bc154d4ad456dd3833c90 # v6.0.0
+        with:
+          semantic_version: 25.0.9
+          dry_run: ${{ inputs.dry_run || false }}
+          extra_plugins: |
+            conventional-changelog-conventionalcommits@9.1.0
         env:
-          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
-        run: gh workflow run check.yml --ref "$BRANCH"
+          GITHUB_TOKEN: ${{ github.token }}
 
+      # A tag made with GITHUB_TOKEN does not start workflows, a start by hand does.
       - name: Build and publish the map of the release
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.semantic.outputs.new_release_published == 'true' && inputs.dry_run != true
         env:
-          TAG: ${{ steps.release.outputs.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.semantic.outputs.new_release_git_tag }}
         run: gh workflow run maps.yml --ref "$GITHUB_REF_NAME" -f ref="$TAG"
